@@ -1,0 +1,6 @@
+{
+  "name": "StrataFS",
+  "description": "Modern architectural 3D local file system navigator inspired by Jurassic Park's fsn, with an interactive layered SVG blueprint studio.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <rect width="64" height="64" rx="14" fill="#F3F5F8"/>
+  <rect x="2" y="2" width="60" height="60" rx="12" stroke="#D1D8E3" stroke-width="2"/>
+  <!-- Architectural isometric plinth base -->
+  <polygon points="32,48 10,37 32,26 54,37" fill="#DCE2EC" stroke="#475569" stroke-width="2" stroke-linejoin="round"/>
+  <polygon points="10,37 32,48 32,54 10,43" fill="#B8C4D4" stroke="#475569" stroke-width="2" stroke-linejoin="round"/>
+  <polygon points="54,37 32,48 32,54 54,43" fill="#94A3B8" stroke="#475569" stroke-width="2" stroke-linejoin="round"/>
+  <!-- Monolith 1 (Cobalt) -->
+  <polygon points="24,33 17,29.5 24,26 31,29.5" fill="#60A5FA" stroke="#1E40AF" stroke-width="1.5" stroke-linejoin="round"/>
+  <polygon points="17,29.5 24,33 24,41 17,37.5" fill="#2563EB" stroke="#1E40AF" stroke-width="1.5" stroke-linejoin="round"/>
+  <polygon points="31,29.5 24,33 24,41 31,37.5" fill="#1D4ED8" stroke="#1E40AF" stroke-width="1.5" stroke-linejoin="round"/>
+  <!-- Monolith 2 (Tall Slate/Terracotta) -->
+  <polygon points="37,24 30,20.5 37,17 44,20.5" fill="#E5987F" stroke="#7C2D12" stroke-width="1.5" stroke-linejoin="round"/>
+  <polygon points="30,20.5 37,24 37,39 30,35.5" fill="#C86D51" stroke="#7C2D12" stroke-width="1.5" stroke-linejoin="round"/>
+  <polygon points="44,20.5 37,24 37,39 44,35.5" fill="#9A4E37" stroke="#7C2D12" stroke-width="1.5" stroke-linejoin="round"/>
+</svg>

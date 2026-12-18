@@ -1,11 +1,78 @@
-<div align="center">
+# StrataFS — 3D Architectural File System Navigator & Layered Blueprint Studio
 
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
+**StrataFS** is a modern geometric 3D local file system explorer inspired by Silicon Graphics' classic *Jurassic Park* File System Navigator (`fsn`), paired with an interactive layered SVG blueprint studio powered by **Nano Banana 3** (`gemini-nano-banana-3`).
 
-  <h1>Built with AI Studio</h2>
+---
 
-  <p>The fastest path from prompt to production with Gemini.</p>
+## Key Features
 
-  <a href="https://aistudio.google.com/apps">Start building</a>
+- **100% Local Folder Ingestion (Zero Mock Data)**
+  - Open any folder from your machine via the **Open Folder** picker (`webkitdirectory`) or drag and drop a folder directly onto the 3D canvas (`webkitGetAsEntry` recursive directory traversal).
+  - Optional toggle to skip heavy build/VCS folders (`node_modules`, `.git`, `.next`, `__pycache__`, etc.).
+  - Your local files remain private inside your browser session and are never uploaded unless you explicitly generate an AI blueprint for a selected node.
 
-</div>
+- **Modern Geometric 3D Architecture (Three.js)**
+  - **Composite Directory Plinths**: Each directory renders as a multi-part architectural plinth with a grounded foundation skirt, beveled limestone slab, recessed grid deck inlay, brushed anodized aluminum perimeter rails, and a high-anisotropy angled nameplate plaque.
+  - **Suspended Skybridges**: Elevated structural walkways connect every parent directory plinth to its child subdirectories. Clicking a bridge flies the camera smoothly to the target subdirectory.
+  - **Height-Scaled File Monoliths**: Files stand atop their parent plinth as beveled towers with metallic crown caps, scaled using either **Logarithmic** or **Linear** byte-size scaling and color-coded by file category (`Code`, `Media`, `Documents`, `Data & Config`, `Binaries & Other`).
+  - **Calibrated Studio Rendering**: Built with procedural `RoomEnvironment` PMREM reflections, a 3-point warm/cool studio light rig, horizon-matched exponential fog, GPU instancing (`THREE.InstancedMesh`), on-demand rendering (`requestRender()`), and automatic software-WebGL pacing.
+
+- **Ergonomic Spatial Controls**
+  - **Orbit / Pan / Zoom**: Drag to orbit, right-drag (or two-finger drag) to pan, scroll to zoom.
+  - **Click & Fly**: Single-click any plinth or file monolith to select; double-click a directory plinth (or single-click a connecting bridge or breadcrumb segment) to glide the camera smoothly onto that directory.
+  - **Collapsible Bottom Dock**: Switch camera presets (`Overview`, `Focus`, `Top-Down`), toggle height scale (`Log` / `Linear`), filter file categories, search across all loaded files and folders, or press **`H`** to collapse the HUD for an unobstructed view.
+  - **Keyboard Shortcuts**: `H` toggles controls, `Backspace` ascends to the parent directory, `Escape` closes modals or search.
+
+- **Local File Inspector & Editable Layered SVG Blueprint Studio**
+  - Inspect metadata and preview local text/code files (up to 32 KB) and images right inside the browser.
+  - **Nano Banana 3 Layered SVG Generation**: Generate multi-layer architectural SVG diagrams for any selected file or directory via the server-side `POST /api/blueprint/svg` route (`gemini-nano-banana-3` on `v1beta` with `image_config.task: "svg_layering"`).
+  - **Local Schematic & SVG Import**: Also supports instant deterministic local architectural SVG generation and `.svg` file import.
+  - **Live Vector Layer Editor**: All SVGs are sanitized with `DOMPurify` (`USE_PROFILES: { svg: true }`) before mounting so you can:
+    - Toggle visibility on individual `<g>` layers
+    - Reorder `<g>` layers forward/backward in z-order
+    - Adjust layer opacity and restyle fill/stroke colors live
+    - Edit `<text>` labels and colors in-place
+    - Zoom, inspect, and export the customized `.svg`
+
+---
+
+## Architecture Overview
+
+- **Frontend (`src/`)**: React 19 + TypeScript + Tailwind CSS v4 + Three.js (`FileSystemViewport`) + DOMPurify (`BlueprintStudioModal`, `svgLayers.ts`) + client-side folder parser (`fsParser.ts`) and spatial tree layout engine (`spatialLayout.ts`).
+- **Backend (`server.ts`)**: Express + Vite middleware serving the SPA on port `3000` and exposing:
+  - `GET /api/health` — Server and Gemini configuration status.
+  - `POST /api/blueprint/svg` — Dedicated `v1beta` `@google/genai` client (`imageBetaAi`) invoking `gemini-nano-banana-3` with `task: "svg_layering"` and decoding the returned `image/svg+xml` payload.
+
+---
+
+## Environment Configuration
+
+Copy `.env.example` to `.env` (or configure secrets in AI Studio **Settings > Secrets**):
+
+```env
+# Billing-enabled Gemini API key required for Nano Banana 3 layered SVG generation
+GEMINI_API_KEY="YOUR_GEMINI_API_KEY"
+```
+
+> **Note:** Local 3D folder browsing, file previews, local architectural schematics, and the full interactive SVG layer editor all work without an API key. A paid Gemini API key is only required when clicking **Generate with Nano Banana 3**.
+
+---
+
+## Development & Build Scripts
+
+```bash
+# Install dependencies
+npm install
+
+# Run full-stack Express + Vite dev server on http://localhost:3000
+npm run dev
+
+# Type-check with TypeScript
+npm run lint
+
+# Production build
+npm run build
+
+# Start production server
+npm start
+```
