@@ -17,6 +17,8 @@ interface FileSystemViewportProps {
   selectedNodeId: string | null;
   focusedDirId: string | null;
   activeCategory: FileCategory | "all";
+  bookmarkedIds: Set<string>;
+  bookmarkedOnly: boolean;
   cameraCommand: { preset: CameraPreset; nonce: number } | null;
   onSelectNode: (nodeId: string | null) => void;
   onFocusDirectory: (dirId: string) => void;
@@ -144,6 +146,7 @@ function createNameplateTexture(
   title: string,
   meta: string,
   isHighlighted: boolean,
+  isBookmarked: boolean,
   maxAnisotropy: number
 ): THREE.CanvasTexture {
   const canvas = document.createElement("canvas");
@@ -154,12 +157,20 @@ function createNameplateTexture(
   ctx.fillStyle = isHighlighted ? "#1E3A8A" : "#FFFFFF";
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-  ctx.strokeStyle = isHighlighted ? "#2563EB" : "#CBD5E1";
-  ctx.lineWidth = 4;
+  ctx.strokeStyle = isHighlighted
+    ? "#2563EB"
+    : isBookmarked
+      ? "#D97706"
+      : "#CBD5E1";
+  ctx.lineWidth = isBookmarked && !isHighlighted ? 6 : 4;
   ctx.strokeRect(2, 2, canvas.width - 4, canvas.height - 4);
 
-  // Subtle architectural corner tick
-  ctx.fillStyle = isHighlighted ? "#60A5FA" : "#2563EB";
+  // Subtle architectural corner tick (amber when bookmarked, cobalt otherwise)
+  ctx.fillStyle = isBookmarked
+    ? "#F59E0B"
+    : isHighlighted
+      ? "#60A5FA"
+      : "#2563EB";
   ctx.fillRect(18, 22, 6, 68);
 
   const clippedTitle = title.length > 26 ? `${title.slice(0, 24)}…` : title;
@@ -176,6 +187,28 @@ function createNameplateTexture(
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = maxAnisotropy;
   return texture;
+}
+
+function createFlagBladeGeometry(): THREE.BufferGeometry {
+  const shape = new THREE.Shape();
+  shape.moveTo(0, 0);
+  shape.lineTo(0.46, 0.08);
+  shape.lineTo(0.36, 0.2);
+  shape.lineTo(0.46, 0.32);
+  shape.lineTo(0, 0.36);
+  shape.closePath();
+
+  const geom = new THREE.ExtrudeGeometry(shape, {
+    depth: 0.045,
+    bevelEnabled: true,
+    bevelThickness: 0.012,
+    bevelSize: 0.01,
+    bevelSegments: 2,
+    steps: 1,
+  });
+  geom.translate(0, -0.18, -0.0225);
+  geom.computeVertexNormals();
+  return geom;
 }
 
 function createBeveledUnitMonolithGeometry(): THREE.BufferGeometry {
@@ -241,6 +274,8 @@ export function FileSystemViewport({
   selectedNodeId,
   focusedDirId,
   activeCategory,
+  bookmarkedIds,
+  bookmarkedOnly,
   cameraCommand,
   onSelectNode,
   onFocusDirectory,
@@ -266,9 +301,16 @@ export function FileSystemViewport({
   const categoryRef = useRef<FileCategory | "all">(activeCategory);
   categoryRef.current = activeCategory;
 
+  const bookmarkedRef = useRef<Set<string>>(bookmarkedIds);
+  bookmarkedRef.current = bookmarkedIds;
+
+  const bookmarkedOnlyRef = useRef<boolean>(bookmarkedOnly);
+  bookmarkedOnlyRef.current = bookmarkedOnly;
+
   // Imperative handles exposed from the WebGL setup effect
   const engineRef = useRef<{
     rebuildScene: (nextLayout: SceneLayout | null) => void;
+    rebuildBookmarks: () => void;
     updateVisualStates: () => void;
     flyToDirectory: (dir: LayoutDirectory, mode?: "focus" | "topdown") => void;
     flyToOverview: (targetLayout: SceneLayout | null) => void;
@@ -367,6 +409,10 @@ export function FileSystemViewport({
     const worldGroup = new THREE.Group();
     scene.add(worldGroup);
 
+    // Dedicated sub-group for 3D architectural bookmark flag beacons
+    const bookmarkGroup = new THREE.Group();
+    scene.add(bookmarkGroup);
+
     // Selection & hover architectural wireframe brackets
     const highlightGeom = new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1));
     const selectHighlight = new THREE.LineSegments(
@@ -386,6 +432,9 @@ export function FileSystemViewport({
     // Shared geometries & materials for efficiency
     const sharedMonolithGeom = createBeveledUnitMonolithGeometry();
     const sharedCapGeom = new THREE.BoxGeometry(0.84, 0.045, 0.84);
+    const sharedFlagBladeGeom = createFlagBladeGeometry();
+    const sharedMastGeom = new THREE.CylinderGeometry(0.024, 0.028, 1, 12);
+    const sharedCollarGeom = new THREE.CylinderGeometry(0.085, 0.11, 0.07, 16);
     const sharedDeckTexture = createPlinthDeckTexture(maxAnisotropy);
 
     const foundationMat = new THREE.MeshStandardMaterial({
@@ -420,6 +469,13 @@ export function FileSystemViewport({
       emissive: new THREE.Color("#1D4ED8"),
       emissiveIntensity: 0.2,
     });
+    const trimBookmarkedMat = new THREE.MeshStandardMaterial({
+      color: "#D97706",
+      roughness: 0.26,
+      metalness: 0.62,
+      emissive: new THREE.Color("#B45309"),
+      emissiveIntensity: 0.16,
+    });
     const bridgeBeamMat = new THREE.MeshStandardMaterial({
       color: "#D8E0EB",
       roughness: 0.38,
@@ -439,6 +495,23 @@ export function FileSystemViewport({
       color: "#E2E8F0",
       roughness: 0.24,
       metalness: 0.78,
+    });
+    const beaconMastMat = new THREE.MeshStandardMaterial({
+      color: "#B45309",
+      roughness: 0.24,
+      metalness: 0.82,
+    });
+    const beaconCollarMat = new THREE.MeshStandardMaterial({
+      color: "#334155",
+      roughness: 0.42,
+      metalness: 0.58,
+    });
+    const beaconFlagMat = new THREE.MeshStandardMaterial({
+      color: "#F59E0B",
+      roughness: 0.32,
+      metalness: 0.14,
+      emissive: new THREE.Color("#D97706"),
+      emissiveIntensity: 0.18,
     });
 
     // Controls
@@ -564,32 +637,173 @@ export function FileSystemViewport({
     });
 
     // Picking & scene index references
-    let pickables: THREE.Object3D[] = [];
+    let worldPickables: THREE.Object3D[] = [];
+    let beaconPickables: THREE.Object3D[] = [];
     let fileInstancedMesh: THREE.InstancedMesh | null = null;
     let capInstancedMesh: THREE.InstancedMesh | null = null;
     let renderedFiles: LayoutFile[] = [];
+    const dirGroups = new Map<string, THREE.Group>();
+    const bridgeEntries: Array<{
+      group: THREE.Group;
+      pier: THREE.Mesh | null;
+      parentId: string;
+      childId: string;
+    }> = [];
     const dirTrimMeshes = new Map<string, THREE.Mesh[]>();
     const dirSignMeshes = new Map<
       string,
-      { mesh: THREE.Mesh; dir: LayoutDirectory; highlighted: boolean }
+      { mesh: THREE.Mesh; dir: LayoutDirectory; highlighted: boolean; bookmarked: boolean }
     >();
+
+    function computeVisibleDirSet(
+      currentLayout: SceneLayout,
+      bookmarks: Set<string>
+    ): Set<string> {
+      const visible = new Set<string>();
+      const addAncestors = (dirId: string | null) => {
+        let curId = dirId;
+        while (curId && !visible.has(curId)) {
+          visible.add(curId);
+          const d = currentLayout.dirMap.get(curId);
+          curId = d?.node.parentId ?? null;
+        }
+      };
+
+      for (const id of bookmarks) {
+        if (currentLayout.dirMap.has(id)) {
+          addAncestors(id);
+        } else {
+          const lf = currentLayout.fileMap.get(id);
+          if (lf) {
+            addAncestors(lf.dirId);
+          }
+        }
+      }
+      return visible;
+    }
+
+    function rebuildBookmarks() {
+      disposeObjectTree(bookmarkGroup);
+      bookmarkGroup.clear();
+      beaconPickables = [];
+
+      const currentLayout = layoutRef.current;
+      const bookmarks = bookmarkedRef.current;
+      if (!currentLayout || bookmarks.size === 0) {
+        requestRender();
+        return;
+      }
+
+      const mountBeacon = (
+        x: number,
+        baseY: number,
+        z: number,
+        mastHeight: number,
+        flagScale: number,
+        pickType: "directory" | "file",
+        nodeId: string
+      ) => {
+        const pin = new THREE.Group();
+        pin.position.set(x, baseY, z);
+
+        // Part 1: Grounded chamfered base collar
+        const collar = new THREE.Mesh(sharedCollarGeom, beaconCollarMat);
+        collar.position.y = 0.035;
+        collar.scale.setScalar(flagScale);
+        collar.userData = { sharedGeometry: true, sharedMaterial: true, pickType, nodeId };
+        pin.add(collar);
+
+        // Part 2: Slender brushed-brass vertical mast
+        const mast = new THREE.Mesh(sharedMastGeom, beaconMastMat);
+        mast.position.y = mastHeight / 2;
+        mast.scale.set(flagScale, mastHeight, flagScale);
+        mast.castShadow = !isSoftwareGl;
+        mast.userData = { sharedGeometry: true, sharedMaterial: true, pickType, nodeId };
+        pin.add(mast);
+
+        // Part 3: Crisp beveled amber architectural flag pennant
+        const flag = new THREE.Mesh(sharedFlagBladeGeom, beaconFlagMat);
+        flag.position.set(0.01, mastHeight - 0.17 * flagScale, 0);
+        flag.rotation.y = -Math.PI / 6;
+        flag.scale.setScalar(flagScale);
+        flag.castShadow = !isSoftwareGl;
+        flag.userData = { sharedGeometry: true, sharedMaterial: true, pickType, nodeId };
+        pin.add(flag);
+
+        beaconPickables.push(flag, mast, collar);
+        bookmarkGroup.add(pin);
+      };
+
+      for (const id of bookmarks) {
+        const ld = currentLayout.dirMap.get(id);
+        if (ld) {
+          mountBeacon(
+            ld.x + ld.width / 2 - 0.34,
+            ld.y + ld.plinthHeight + 0.015,
+            ld.z + ld.depth / 2 - 0.34,
+            1.15,
+            1.1,
+            "directory",
+            ld.node.id
+          );
+          continue;
+        }
+        const lf = currentLayout.fileMap.get(id);
+        if (lf) {
+          mountBeacon(
+            lf.x,
+            lf.y + lf.height + 0.045,
+            lf.z,
+            0.78,
+            0.85,
+            "file",
+            lf.node.id
+          );
+        }
+      }
+
+      requestRender();
+    }
 
     function updateVisualStates() {
       const currentLayout = layoutRef.current;
       const selId = selectedRef.current;
       const focId = focusedRef.current;
       const activeCat = categoryRef.current;
+      const bookmarks = bookmarkedRef.current;
+      const onlyBookmarked = bookmarkedOnlyRef.current;
 
-      // Update directory trims & nameplate highlight
+      const visibleDirSet =
+        currentLayout && onlyBookmarked
+          ? computeVisibleDirSet(currentLayout, bookmarks)
+          : null;
+
+      // Update directory visibility, trims, and nameplate highlight/bookmark accents
       for (const [dirId, trims] of dirTrimMeshes.entries()) {
+        const dirGroup = dirGroups.get(dirId);
+        const isVisible = !visibleDirSet || visibleDirSet.has(dirId);
+        if (dirGroup) {
+          dirGroup.visible = isVisible;
+        }
+
         const isActive = dirId === selId || dirId === focId;
-        const targetMat = isActive ? trimActiveMat : trimDefaultMat;
+        const isBookmarked = bookmarks.has(dirId);
+        const targetMat = isActive
+          ? trimActiveMat
+          : isBookmarked
+            ? trimBookmarkedMat
+            : trimDefaultMat;
         for (const m of trims) {
           m.material = targetMat;
         }
+
         const signEntry = dirSignMeshes.get(dirId);
-        if (signEntry && signEntry.highlighted !== isActive) {
+        if (
+          signEntry &&
+          (signEntry.highlighted !== isActive || signEntry.bookmarked !== isBookmarked)
+        ) {
           signEntry.highlighted = isActive;
+          signEntry.bookmarked = isBookmarked;
           const oldMat = signEntry.mesh.material as THREE.MeshStandardMaterial;
           if (oldMat.map) oldMat.map.dispose();
           const itemLabel = `${signEntry.dir.node.files.length} files · ${formatBytes(signEntry.dir.node.totalSize)}`;
@@ -597,16 +811,49 @@ export function FileSystemViewport({
             signEntry.dir.node.name,
             itemLabel,
             isActive,
+            isBookmarked,
             maxAnisotropy
           );
           oldMat.needsUpdate = true;
         }
       }
 
-      // Update file monolith colors for category filter + selection
-      if (fileInstancedMesh && renderedFiles.length > 0) {
+      // Update bridge visibility in bookmarked-only mode
+      for (const entry of bridgeEntries) {
+        const showBridge =
+          !visibleDirSet ||
+          (visibleDirSet.has(entry.parentId) && visibleDirSet.has(entry.childId));
+        entry.group.visible = showBridge;
+        if (entry.pier) entry.pier.visible = showBridge;
+      }
+
+      // Update file monolith visibility (scale) + colors for category/bookmark filter + selection
+      if (fileInstancedMesh && capInstancedMesh && renderedFiles.length > 0) {
+        _tmpQuat.identity();
         for (let i = 0; i < renderedFiles.length; i++) {
           const lf = renderedFiles[i];
+          const isBookmarked = bookmarks.has(lf.node.id);
+          const showFile = !onlyBookmarked || isBookmarked;
+
+          if (showFile) {
+            _tmpPos.set(lf.x, lf.y, lf.z);
+            _tmpScale.set(lf.width, lf.height, lf.depth);
+            _tmpMat4.compose(_tmpPos, _tmpQuat, _tmpScale);
+            fileInstancedMesh.setMatrixAt(i, _tmpMat4);
+
+            _tmpPos.set(lf.x, lf.y + lf.height + 0.022, lf.z);
+            _tmpScale.set(lf.width, 1, lf.depth);
+            _tmpMat4.compose(_tmpPos, _tmpQuat, _tmpScale);
+            capInstancedMesh.setMatrixAt(i, _tmpMat4);
+          } else {
+            // Hide non-bookmarked file monoliths cleanly in bookmarked-only mode
+            _tmpPos.set(0, -100, 0);
+            _tmpScale.set(0, 0, 0);
+            _tmpMat4.compose(_tmpPos, _tmpQuat, _tmpScale);
+            fileInstancedMesh.setMatrixAt(i, _tmpMat4);
+            capInstancedMesh.setMatrixAt(i, _tmpMat4);
+          }
+
           const meta = CATEGORY_META[lf.node.category];
           const isMatch = activeCat === "all" || lf.node.category === activeCat;
           const isSelected = lf.node.id === selId;
@@ -621,20 +868,22 @@ export function FileSystemViewport({
           }
           fileInstancedMesh.setColorAt(i, _tmpColor);
         }
+        fileInstancedMesh.instanceMatrix.needsUpdate = true;
+        capInstancedMesh.instanceMatrix.needsUpdate = true;
         if (fileInstancedMesh.instanceColor) {
           fileInstancedMesh.instanceColor.needsUpdate = true;
         }
       }
 
-      // Position selection wireframe bracket
+      // Position selection wireframe bracket (hide if selected node is filtered out)
       if (currentLayout && selId) {
         const lf = currentLayout.fileMap.get(selId);
         const ld = currentLayout.dirMap.get(selId);
-        if (lf) {
+        if (lf && (!onlyBookmarked || bookmarks.has(lf.node.id))) {
           selectHighlight.position.set(lf.x, lf.y + lf.height / 2, lf.z);
           selectHighlight.scale.set(lf.width + 0.12, lf.height + 0.14, lf.depth + 0.12);
           selectHighlight.visible = true;
-        } else if (ld) {
+        } else if (ld && (!visibleDirSet || visibleDirSet.has(ld.node.id))) {
           selectHighlight.position.set(ld.x, ld.y + ld.plinthHeight / 2, ld.z);
           selectHighlight.scale.set(ld.width + 0.18, ld.plinthHeight + 0.14, ld.depth + 0.18);
           selectHighlight.visible = true;
@@ -651,10 +900,15 @@ export function FileSystemViewport({
     function rebuildScene(nextLayout: SceneLayout | null) {
       disposeObjectTree(worldGroup);
       worldGroup.clear();
-      pickables = [];
+      disposeObjectTree(bookmarkGroup);
+      bookmarkGroup.clear();
+      worldPickables = [];
+      beaconPickables = [];
       fileInstancedMesh = null;
       capInstancedMesh = null;
       renderedFiles = [];
+      dirGroups.clear();
+      bridgeEntries.length = 0;
       dirTrimMeshes.clear();
       dirSignMeshes.clear();
       hoverHighlight.visible = false;
@@ -708,7 +962,7 @@ export function FileSystemViewport({
         slabMesh.castShadow = !isSoftwareGl;
         slabMesh.receiveShadow = true;
         group.add(slabMesh);
-        pickables.push(slabMesh);
+        worldPickables.push(slabMesh);
 
         // Part C: Recessed Drafting Deck Inlay (offset +0.012 above slab to prevent Z-fighting)
         const inlayGeom = new THREE.PlaneGeometry(dir.width - 0.32, dir.depth - 0.32);
@@ -754,7 +1008,13 @@ export function FileSystemViewport({
         const signW = Math.min(dir.width - 0.25, 3.2);
         const signH = signW * (112 / 512);
         const itemLabel = `${dir.node.files.length} files · ${formatBytes(dir.node.totalSize)}`;
-        const signTex = createNameplateTexture(dir.node.name, itemLabel, false, maxAnisotropy);
+        const signTex = createNameplateTexture(
+          dir.node.name,
+          itemLabel,
+          false,
+          false,
+          maxAnisotropy
+        );
         const signMat = new THREE.MeshStandardMaterial({
           map: signTex,
           roughness: 0.35,
@@ -767,9 +1027,15 @@ export function FileSystemViewport({
         signMesh.castShadow = !isSoftwareGl;
         signMesh.userData = { pickType: "directory", nodeId: dir.node.id };
         group.add(signMesh);
-        pickables.push(signMesh);
-        dirSignMeshes.set(dir.node.id, { mesh: signMesh, dir, highlighted: false });
+        worldPickables.push(signMesh);
+        dirSignMeshes.set(dir.node.id, {
+          mesh: signMesh,
+          dir,
+          highlighted: false,
+          bookmarked: false,
+        });
 
+        dirGroups.set(dir.node.id, group);
         worldGroup.add(group);
       }
 
@@ -796,7 +1062,7 @@ export function FileSystemViewport({
         deckMesh.castShadow = !isSoftwareGl;
         deckMesh.receiveShadow = true;
         bGroup.add(deckMesh);
-        pickables.push(deckMesh);
+        worldPickables.push(deckMesh);
 
         // Center cobalt architectural guide inlay
         const guideGeom = new THREE.BoxGeometry(0.08, 0.025, spanLen);
@@ -808,14 +1074,22 @@ export function FileSystemViewport({
         worldGroup.add(bGroup);
 
         // Mid-span structural pier grounded flush to y = 0
+        let pierMesh: THREE.Mesh | null = null;
         if (mid.y > 0.1) {
           const pierGeom = new THREE.BoxGeometry(0.18, mid.y, 0.18);
-          const pierMesh = new THREE.Mesh(pierGeom, bridgePierMat);
+          pierMesh = new THREE.Mesh(pierGeom, bridgePierMat);
           pierMesh.position.set(mid.x, mid.y / 2, mid.z);
           pierMesh.userData = { sharedMaterial: true };
           pierMesh.castShadow = !isSoftwareGl;
           worldGroup.add(pierMesh);
         }
+
+        bridgeEntries.push({
+          group: bGroup,
+          pier: pierMesh,
+          parentId: bridge.parentId,
+          childId: bridge.childId,
+        });
       }
 
       // 3. Build Instanced File Monoliths (Beveled Shaft + Metallic Crown Cap)
@@ -872,9 +1146,10 @@ export function FileSystemViewport({
         capInstancedMesh = caps;
         worldGroup.add(shafts);
         worldGroup.add(caps);
-        pickables.push(shafts);
+        worldPickables.push(shafts);
       }
 
+      rebuildBookmarks();
       updateVisualStates();
     }
 
@@ -911,6 +1186,7 @@ export function FileSystemViewport({
 
     engineRef.current = {
       rebuildScene,
+      rebuildBookmarks,
       updateVisualStates,
       flyToDirectory,
       flyToOverview,
@@ -930,25 +1206,47 @@ export function FileSystemViewport({
       _mouse.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
     }
 
+    function isObjectTreeVisible(obj: THREE.Object3D): boolean {
+      let cur: THREE.Object3D | null = obj;
+      while (cur) {
+        if (!cur.visible) return false;
+        cur = cur.parent;
+      }
+      return true;
+    }
+
     function pickAtEvent(e: PointerEvent | MouseEvent): {
       kind: "file" | "directory" | "bridge";
       nodeId: string;
     } | null {
-      if (!pickables.length) return null;
+      const activePickables = [...beaconPickables, ...worldPickables];
+      if (!activePickables.length) return null;
       updateMouseCoords(e);
       raycaster.setFromCamera(_mouse, camera);
-      const hits = raycaster.intersectObjects(pickables, false);
+      const hits = raycaster.intersectObjects(activePickables, false);
       if (!hits.length) return null;
 
-      const hit = hits[0];
-      const data = hit.object.userData;
-      if (data.pickType === "file-instanced" && typeof hit.instanceId === "number") {
-        const lf = renderedFiles[hit.instanceId];
-        if (lf) return { kind: "file", nodeId: lf.node.id };
-      } else if (data.pickType === "directory" && typeof data.nodeId === "string") {
-        return { kind: "directory", nodeId: data.nodeId };
-      } else if (data.pickType === "bridge" && typeof data.childId === "string") {
-        return { kind: "bridge", nodeId: data.childId };
+      const onlyBookmarked = bookmarkedOnlyRef.current;
+      const bookmarks = bookmarkedRef.current;
+
+      for (const hit of hits) {
+        if (!isObjectTreeVisible(hit.object)) continue;
+        const data = hit.object.userData;
+        if (data.pickType === "file-instanced" && typeof hit.instanceId === "number") {
+          const lf = renderedFiles[hit.instanceId];
+          if (!lf) continue;
+          if (onlyBookmarked && !bookmarks.has(lf.node.id)) continue;
+          return { kind: "file", nodeId: lf.node.id };
+        }
+        if (data.pickType === "file" && typeof data.nodeId === "string") {
+          return { kind: "file", nodeId: data.nodeId };
+        }
+        if (data.pickType === "directory" && typeof data.nodeId === "string") {
+          return { kind: "directory", nodeId: data.nodeId };
+        }
+        if (data.pickType === "bridge" && typeof data.childId === "string") {
+          return { kind: "bridge", nodeId: data.childId };
+        }
       }
       return null;
     }
@@ -986,9 +1284,10 @@ export function FileSystemViewport({
           hoverHighlight.position.set(lf.x, lf.y + lf.height / 2, lf.z);
           hoverHighlight.scale.set(lf.width + 0.08, lf.height + 0.08, lf.depth + 0.08);
           hoverHighlight.visible = true;
+          const bookmarkPrefix = bookmarkedRef.current.has(lf.node.id) ? "Bookmarked · " : "";
           setTooltip({
             name: lf.node.name,
-            subtitle: `${CATEGORY_META[lf.node.category].label} · ${formatBytes(lf.node.size)}`,
+            subtitle: `${bookmarkPrefix}${CATEGORY_META[lf.node.category].label} · ${formatBytes(lf.node.size)}`,
             x: e.clientX,
             y: e.clientY,
           });
@@ -1004,12 +1303,13 @@ export function FileSystemViewport({
           hoverHighlight.position.set(ld.x, ld.y + ld.plinthHeight / 2, ld.z);
           hoverHighlight.scale.set(ld.width + 0.12, ld.plinthHeight + 0.1, ld.depth + 0.12);
           hoverHighlight.visible = true;
+          const bookmarkPrefix = bookmarkedRef.current.has(ld.node.id) ? "Bookmarked · " : "";
           setTooltip({
             name: ld.node.name,
             subtitle:
               picked.kind === "bridge"
                 ? `Walkway to ${ld.node.name} · ${ld.node.totalFileCount} files`
-                : `Directory · ${ld.node.totalFileCount} files · ${formatBytes(ld.node.totalSize)}`,
+                : `${bookmarkPrefix}Directory · ${ld.node.totalFileCount} files · ${formatBytes(ld.node.totalSize)}`,
             x: e.clientX,
             y: e.clientY,
           });
@@ -1127,6 +1427,7 @@ export function FileSystemViewport({
 
       controls.dispose();
       disposeObjectTree(worldGroup);
+      disposeObjectTree(bookmarkGroup);
       floorGeom.dispose();
       floorMat.dispose();
       floorTexture.dispose();
@@ -1137,16 +1438,23 @@ export function FileSystemViewport({
       (hoverHighlight.material as THREE.Material).dispose();
       sharedMonolithGeom.dispose();
       sharedCapGeom.dispose();
+      sharedFlagBladeGeom.dispose();
+      sharedMastGeom.dispose();
+      sharedCollarGeom.dispose();
       sharedDeckTexture.dispose();
       foundationMat.dispose();
       plinthSlabMat.dispose();
       plinthDeckMat.dispose();
       trimDefaultMat.dispose();
       trimActiveMat.dispose();
+      trimBookmarkedMat.dispose();
       bridgeBeamMat.dispose();
       bridgeRailMat.dispose();
       bridgePierMat.dispose();
       capMat.dispose();
+      beaconMastMat.dispose();
+      beaconCollarMat.dispose();
+      beaconFlagMat.dispose();
       envRT.dispose();
       renderer.dispose();
 
@@ -1171,10 +1479,16 @@ export function FileSystemViewport({
     }
   }, [layout]);
 
-  // Update highlight and category tinting without tearing down geometry
+  // Rebuild 3D bookmark flag beacons when bookmarks change
+  useEffect(() => {
+    engineRef.current?.rebuildBookmarks();
+    engineRef.current?.updateVisualStates();
+  }, [bookmarkedIds]);
+
+  // Update highlight, category tinting, and bookmarked-only visibility without tearing down geometry
   useEffect(() => {
     engineRef.current?.updateVisualStates();
-  }, [selectedNodeId, focusedDirId, activeCategory]);
+  }, [selectedNodeId, focusedDirId, activeCategory, bookmarkedOnly]);
 
   // Smoothly fly camera when focusedDirId changes
   useEffect(() => {

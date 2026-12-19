@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ArrowDown,
   ArrowUp,
+  Bookmark,
   Download,
   Eye,
   EyeOff,
@@ -39,6 +40,8 @@ import type {
 interface BlueprintStudioModalProps {
   node: FSNode;
   initialTab?: "inspect" | "blueprint";
+  isBookmarked?: boolean;
+  onToggleBookmark?: () => void;
   onClose: () => void;
   onSelectChildNode?: (nodeId: string) => void;
 }
@@ -57,6 +60,8 @@ const SWATCH_PALETTE = [
 export function BlueprintStudioModal({
   node,
   initialTab = "blueprint",
+  isBookmarked = false,
+  onToggleBookmark,
   onClose,
   onSelectChildNode,
 }: BlueprintStudioModalProps) {
@@ -421,6 +426,24 @@ export function BlueprintStudioModal({
           </div>
 
           <div className="flex items-center gap-3 shrink-0">
+            {onToggleBookmark && (
+              <button
+                type="button"
+                onClick={onToggleBookmark}
+                aria-pressed={isBookmarked}
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors ${
+                  isBookmarked
+                    ? "border-[#F59E0B] bg-[#FFFBEB] text-[#B45309] hover:bg-[#FEF3C7]"
+                    : "border-[#CBD5E1] bg-white text-[#475569] hover:bg-[#F8FAFC] hover:text-[#0F172A]"
+                }`}
+              >
+                <Bookmark
+                  className={`h-3.5 w-3.5 ${isBookmarked ? "fill-[#F59E0B] text-[#D97706]" : ""}`}
+                />
+                {isBookmarked ? "Bookmarked" : "Bookmark"}
+              </button>
+            )}
+
             {/* Functional tab switcher */}
             <div className="flex items-center gap-1 rounded-lg bg-[#F1F5F9] p-1">
               <button

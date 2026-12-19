@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  Bookmark,
   ChevronDown,
   ChevronRight,
   ChevronUp,
@@ -32,6 +33,7 @@ import type {
 
 const PREF_SCALE_KEY = "stratafs_height_scale";
 const PREF_IGNORE_KEY = "stratafs_ignore_build_dirs";
+const PREF_BOOKMARKS_KEY = "stratafs_bookmarks";
 
 const CATEGORY_ORDER: FileCategory[] = ["code", "media", "docs", "data", "other"];
 
@@ -47,6 +49,18 @@ export default function App() {
     const saved = localStorage.getItem(PREF_IGNORE_KEY);
     return saved !== "false";
   });
+  const [bookmarkedPaths, setBookmarkedPaths] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem(PREF_BOOKMARKS_KEY);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed)
+        ? parsed.filter((item): item is string => typeof item === "string")
+        : [];
+    } catch {
+      return [];
+    }
+  });
 
   // Active local folder state (no pre-populated mock directories)
   const [rawEntries, setRawEntries] = useState<RawFileEntry[] | null>(null);
@@ -58,6 +72,7 @@ export default function App() {
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [focusedDirId, setFocusedDirId] = useState<string | null>(null);
   const [activeCategory, setActiveCategory] = useState<FileCategory | "all">("all");
+  const [bookmarkedOnly, setBookmarkedOnly] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [dockCollapsed, setDockCollapsed] = useState(false);
   const [cameraCommand, setCameraCommand] = useState<{
@@ -76,6 +91,14 @@ export default function App() {
   useEffect(() => {
     localStorage.setItem(PREF_IGNORE_KEY, String(ignoreBuildDirs));
   }, [ignoreBuildDirs]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(PREF_BOOKMARKS_KEY, JSON.stringify(bookmarkedPaths));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [bookmarkedPaths]);
 
   // Build parsed tree from real local entries
   const tree: ParsedFileTree | null = useMemo(() => {
@@ -122,12 +145,59 @@ export default function App() {
     return getAncestorTrail(targetId, tree.nodesById);
   }, [tree, selectedNodeId, focusedDirId]);
 
-  // Live search results across all directories and files
+  // Map persisted bookmarked paths to active tree node IDs
+  const bookmarkedIds = useMemo(() => {
+    const ids = new Set<string>();
+    if (!tree || bookmarkedPaths.length === 0) return ids;
+    const pathSet = new Set(bookmarkedPaths);
+    for (const node of tree.nodesById.values()) {
+      if (pathSet.has(node.relativePath)) {
+        ids.add(node.id);
+      }
+    }
+    return ids;
+  }, [tree, bookmarkedPaths]);
+
+  const toggleBookmark = useCallback(
+    (nodeId: string) => {
+      if (!tree) return;
+      const node = tree.nodesById.get(nodeId);
+      if (!node) return;
+      const rel = node.relativePath;
+      setBookmarkedPaths((prev) =>
+        prev.includes(rel) ? prev.filter((p) => p !== rel) : [...prev, rel]
+      );
+    },
+    [tree]
+  );
+
+  const handleToggleBookmarkedOnly = useCallback(() => {
+    setBookmarkedOnly((prev) => {
+      const next = !prev;
+      if (next && tree && bookmarkedIds.size > 0) {
+        const currentIsBookmarked = selectedNodeId ? bookmarkedIds.has(selectedNodeId) : false;
+        if (!currentIsBookmarked) {
+          const firstId = Array.from(bookmarkedIds)[0];
+          const firstNode = firstId ? tree.nodesById.get(firstId) : null;
+          if (firstNode) {
+            setSelectedNodeId(firstNode.id);
+            setFocusedDirId(
+              firstNode.kind === "directory" ? firstNode.id : firstNode.parentId
+            );
+          }
+        }
+      }
+      return next;
+    });
+  }, [tree, bookmarkedIds, selectedNodeId]);
+
+  // Live search results across directories and files (respects bookmarkedOnly filter)
   const searchResults = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     if (!tree || !q) return [];
     const matches: FSNode[] = [];
     for (const dir of tree.allDirectories) {
+      if (bookmarkedOnly && !bookmarkedIds.has(dir.id)) continue;
       if (dir.name.toLowerCase().includes(q) || dir.relativePath.toLowerCase().includes(q)) {
         matches.push(dir);
       }
@@ -135,6 +205,7 @@ export default function App() {
     }
     if (matches.length < 24) {
       for (const file of tree.allFiles) {
+        if (bookmarkedOnly && !bookmarkedIds.has(file.id)) continue;
         if (file.name.toLowerCase().includes(q) || file.relativePath.toLowerCase().includes(q)) {
           matches.push(file);
         }
@@ -142,7 +213,7 @@ export default function App() {
       }
     }
     return matches;
-  }, [tree, searchQuery]);
+  }, [tree, searchQuery, bookmarkedOnly, bookmarkedIds]);
 
   const triggerFolderPicker = useCallback(() => {
     folderInputRef.current?.click();
@@ -155,6 +226,7 @@ export default function App() {
     }
     setLoadError(null);
     setActiveCategory("all");
+    setBookmarkedOnly(false);
     setSearchQuery("");
     setRawEntries(entries);
   }, []);
@@ -238,6 +310,9 @@ export default function App() {
 
       if (e.key === "h" || e.key === "H") {
         setDockCollapsed((prev) => !prev);
+      } else if ((e.key === "b" || e.key === "B") && selectedNode) {
+        e.preventDefault();
+        toggleBookmark(selectedNode.id);
       } else if (e.key === "Backspace" && tree && focusedDirId) {
         const cur = tree.nodesById.get(focusedDirId);
         if (cur?.parentId) {
@@ -250,7 +325,7 @@ export default function App() {
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [studioOpen, searchQuery, tree, focusedDirId]);
+  }, [studioOpen, searchQuery, tree, focusedDirId, selectedNode, toggleBookmark]);
 
   // Configure webkitdirectory attribute cleanly on mount
   useEffect(() => {
@@ -347,6 +422,8 @@ export default function App() {
           selectedNodeId={selectedNodeId}
           focusedDirId={focusedDirId}
           activeCategory={activeCategory}
+          bookmarkedIds={bookmarkedIds}
+          bookmarkedOnly={bookmarkedOnly}
           cameraCommand={cameraCommand}
           onSelectNode={(id) => setSelectedNodeId(id)}
           onFocusDirectory={(dirId) => setFocusedDirId(dirId)}
@@ -429,10 +506,29 @@ export default function App() {
           </div>
         )}
 
+        {/* Calm empty-filter banner when Bookmarked Only is active with 0 bookmarks */}
+        {tree && bookmarkedOnly && bookmarkedIds.size === 0 && (
+          <div className="pointer-events-none absolute inset-x-0 top-6 z-20 flex justify-center px-4">
+            <div className="pointer-events-auto flex items-center gap-3 rounded-lg border border-[#FCD34D] bg-[#FFFBEB] px-4 py-2.5 text-xs text-[#92400E] shadow-xs">
+              <Bookmark className="h-3.5 w-3.5 shrink-0 text-[#D97706]" />
+              <span>
+                No bookmarked nodes in this folder yet. Select any directory or file and click Bookmark (B).
+              </span>
+              <button
+                type="button"
+                onClick={() => setBookmarkedOnly(false)}
+                className="shrink-0 font-medium text-[#B45309] underline hover:text-[#78350F]"
+              >
+                Show All
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* Collapsible Unified Bottom Control Dock (zero side panels occluding 3D scene) */}
         {tree && (
           <div
-            className="pointer-events-none fixed bottom-5 left-1/2 z-20 flex w-[min(940px,94vw)] -translate-x-1/2 flex-col items-center transition-transform duration-200"
+            className="pointer-events-none fixed bottom-5 left-1/2 z-20 flex w-[min(980px,95vw)] -translate-x-1/2 flex-col items-center transition-transform duration-200"
             style={{
               transform: dockCollapsed
                 ? "translate(-50%, calc(100% - 34px))"
@@ -461,13 +557,19 @@ export default function App() {
 
             {/* Main Dock Body (solid white surface, crisp border, no backdrop-filter) */}
             <div className="pointer-events-auto w-full rounded-xl border border-[#D4DCE7] bg-white p-3.5 shadow-sm">
-              {/* Row 1: Active Selection Summary + Search + Blueprint Action */}
+              {/* Row 1: Active Selection Summary + Search + Node Actions */}
               <div className="flex flex-wrap items-center justify-between gap-3">
                 {/* Active selection metadata (unboxed text, zero static pills) */}
                 <div className="min-w-0 flex-1">
                   {selectedNode ? (
                     <div className="flex flex-wrap items-center gap-2 text-xs">
-                      <span className="max-w-[220px] truncate font-semibold text-[#0F172A]">
+                      {bookmarkedIds.has(selectedNode.id) && (
+                        <Bookmark
+                          className="h-3.5 w-3.5 shrink-0 fill-[#F59E0B] text-[#D97706]"
+                          aria-label="Bookmarked"
+                        />
+                      )}
+                      <span className="max-w-[200px] truncate font-semibold text-[#0F172A]">
                         {selectedNode.name}
                       </span>
                       <span className="text-[#94A3B8]" aria-hidden="true">·</span>
@@ -493,13 +595,15 @@ export default function App() {
                 </div>
 
                 {/* Search Input with upward match list */}
-                <div className="relative w-52 shrink-0 sm:w-60">
+                <div className="relative w-48 shrink-0 sm:w-56">
                   <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[#94A3B8]" />
                   <input
                     type="text"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Find file or folder…"
+                    placeholder={
+                      bookmarkedOnly ? "Find bookmarked node…" : "Find file or folder…"
+                    }
                     className="w-full rounded-lg border border-[#D4DCE7] bg-[#F8FAFC] py-1.5 pr-7 pl-8 text-xs text-[#0F172A] placeholder:text-[#94A3B8] focus:border-[#2563EB] focus:bg-white focus:outline-none"
                   />
                   {searchQuery && (
@@ -517,7 +621,9 @@ export default function App() {
                     <div className="absolute right-0 bottom-full left-0 mb-2 max-h-64 overflow-y-auto rounded-lg border border-[#D4DCE7] bg-white py-1 shadow-lg">
                       {searchResults.length === 0 ? (
                         <div className="px-3 py-2 text-xs text-[#64748B]">
-                          No matching files or folders
+                          {bookmarkedOnly
+                            ? "No matching bookmarked nodes"
+                            : "No matching files or folders"}
                         </div>
                       ) : (
                         searchResults.map((match) => (
@@ -527,8 +633,13 @@ export default function App() {
                             onClick={() => handleSelectSearchNode(match)}
                             className="flex w-full items-center justify-between gap-2 px-3 py-1.5 text-left text-xs hover:bg-[#F1F5F9]"
                           >
-                            <span className="truncate font-medium text-[#0F172A]">
-                              {match.kind === "directory" ? `${match.name}/` : match.name}
+                            <span className="flex min-w-0 items-center gap-1.5 truncate font-medium text-[#0F172A]">
+                              {bookmarkedIds.has(match.id) && (
+                                <Bookmark className="h-3 w-3 shrink-0 fill-[#F59E0B] text-[#D97706]" />
+                              )}
+                              <span className="truncate">
+                                {match.kind === "directory" ? `${match.name}/` : match.name}
+                              </span>
                             </span>
                             <span className="shrink-0 font-mono text-[10px] text-[#64748B] tabular-nums">
                               {formatBytes(
@@ -545,6 +656,26 @@ export default function App() {
                 {/* Primary Node Actions */}
                 {selectedNode && (
                   <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => toggleBookmark(selectedNode.id)}
+                      aria-pressed={bookmarkedIds.has(selectedNode.id)}
+                      title="Toggle bookmark (B)"
+                      className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors ${
+                        bookmarkedIds.has(selectedNode.id)
+                          ? "border-[#F59E0B] bg-[#FFFBEB] text-[#B45309] hover:bg-[#FEF3C7]"
+                          : "border-[#CBD5E1] bg-white text-[#0F172A] hover:bg-[#F8FAFC]"
+                      }`}
+                    >
+                      <Bookmark
+                        className={`h-3.5 w-3.5 ${
+                          bookmarkedIds.has(selectedNode.id)
+                            ? "fill-[#F59E0B] text-[#D97706]"
+                            : "text-[#64748B]"
+                        }`}
+                      />
+                      {bookmarkedIds.has(selectedNode.id) ? "Bookmarked" : "Bookmark"}
+                    </button>
                     <button
                       type="button"
                       onClick={() => {
@@ -573,8 +704,8 @@ export default function App() {
               {/* Divider */}
               <div className="my-2.5 h-px bg-[#EEF2F6]" />
 
-              {/* Row 2: Camera Presets | Height Scale | File Category Filters */}
-              <div className="flex flex-wrap items-center justify-between gap-2.5">
+              {/* Row 2: Camera Presets | Height Scale | Bookmarked Only Toggle | File Category Filters */}
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 {/* Camera View Controls */}
                 <div className="flex items-center gap-1 rounded-lg bg-[#F1F5F9] p-1">
                   {(
@@ -620,6 +751,30 @@ export default function App() {
                     Linear
                   </button>
                 </div>
+
+                {/* Bookmarked Only Filter Toggle */}
+                <button
+                  type="button"
+                  onClick={handleToggleBookmarkedOnly}
+                  aria-pressed={bookmarkedOnly}
+                  className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium whitespace-nowrap transition-colors ${
+                    bookmarkedOnly
+                      ? "border-[#F59E0B] bg-[#FFFBEB] text-[#B45309] shadow-xs"
+                      : "border-[#E2E8F0] bg-[#F1F5F9] text-[#475569] hover:bg-white hover:text-[#0F172A]"
+                  }`}
+                >
+                  <Bookmark
+                    className={`h-3.5 w-3.5 ${
+                      bookmarkedOnly || bookmarkedIds.size > 0
+                        ? "fill-[#F59E0B] text-[#D97706]"
+                        : "text-[#64748B]"
+                    }`}
+                  />
+                  <span>Bookmarked Only</span>
+                  <span className="font-mono text-[11px] tabular-nums opacity-80">
+                    ({bookmarkedIds.size})
+                  </span>
+                </button>
 
                 {/* File Category Filters (interactive buttons, color swatch paired with explicit text label) */}
                 <div className="flex flex-wrap items-center gap-1 rounded-lg bg-[#F1F5F9] p-1">
@@ -668,6 +823,8 @@ export default function App() {
         <BlueprintStudioModal
           node={selectedNode}
           initialTab={studioTab}
+          isBookmarked={bookmarkedIds.has(selectedNode.id)}
+          onToggleBookmark={() => toggleBookmark(selectedNode.id)}
           onClose={() => setStudioOpen(false)}
           onSelectChildNode={(childId) => {
             setSelectedNodeId(childId);
