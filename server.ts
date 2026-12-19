@@ -46,6 +46,11 @@ async function startServer() {
   const app = express();
   app.use(express.json({ limit: "2mb" }));
 
+  // Redirect legacy /favicon.ico requests to our crisp SVG favicon
+  app.get("/favicon.ico", (_req, res) => {
+    res.redirect(301, "/favicon.svg");
+  });
+
   // Health check endpoint
   app.get("/api/health", (_req, res) => {
     const hasKey =

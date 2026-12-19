@@ -1,16 +1,29 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
-  <rect width="64" height="64" rx="14" fill="#F3F5F8"/>
-  <rect x="2" y="2" width="60" height="60" rx="12" stroke="#D1D8E3" stroke-width="2"/>
-  <!-- Architectural isometric plinth base -->
-  <polygon points="32,48 10,37 32,26 54,37" fill="#DCE2EC" stroke="#475569" stroke-width="2" stroke-linejoin="round"/>
-  <polygon points="10,37 32,48 32,54 10,43" fill="#B8C4D4" stroke="#475569" stroke-width="2" stroke-linejoin="round"/>
-  <polygon points="54,37 32,48 32,54 54,43" fill="#94A3B8" stroke="#475569" stroke-width="2" stroke-linejoin="round"/>
-  <!-- Monolith 1 (Cobalt) -->
-  <polygon points="24,33 17,29.5 24,26 31,29.5" fill="#60A5FA" stroke="#1E40AF" stroke-width="1.5" stroke-linejoin="round"/>
-  <polygon points="17,29.5 24,33 24,41 17,37.5" fill="#2563EB" stroke="#1E40AF" stroke-width="1.5" stroke-linejoin="round"/>
-  <polygon points="31,29.5 24,33 24,41 31,37.5" fill="#1D4ED8" stroke="#1E40AF" stroke-width="1.5" stroke-linejoin="round"/>
-  <!-- Monolith 2 (Tall Slate/Terracotta) -->
-  <polygon points="37,24 30,20.5 37,17 44,20.5" fill="#E5987F" stroke="#7C2D12" stroke-width="1.5" stroke-linejoin="round"/>
-  <polygon points="30,20.5 37,24 37,39 30,35.5" fill="#C86D51" stroke="#7C2D12" stroke-width="1.5" stroke-linejoin="round"/>
-  <polygon points="44,20.5 37,24 37,39 44,35.5" fill="#9A4E37" stroke="#7C2D12" stroke-width="1.5" stroke-linejoin="round"/>
+  <!-- High-contrast architectural squircle backdrop (legible on light & dark browser tabs) -->
+  <rect width="64" height="64" rx="15" fill="#0F172A"/>
+  <rect x="1.5" y="1.5" width="61" height="61" rx="13.5" stroke="#334155" stroke-width="2"/>
+
+  <!-- Isometric Directory Plinth -->
+  <polygon points="32,50 9,38.5 32,27 55,38.5" fill="#F1F5F9"/>
+  <polygon points="9,38.5 32,50 32,55.5 9,44" fill="#CBD5E1"/>
+  <polygon points="55,38.5 32,50 32,55.5 55,44" fill="#94A3B8"/>
+
+  <!-- Cobalt Monolith (Left) -->
+  <polygon points="22,34 15,30.5 22,27 29,30.5" fill="#93C5FD"/>
+  <polygon points="15,30.5 22,34 22,42 15,38.5" fill="#3B82F6"/>
+  <polygon points="29,30.5 22,34 22,42 29,38.5" fill="#1D4ED8"/>
+
+  <!-- Tall Terracotta Monolith (Back Center) -->
+  <polygon points="33,21 26,17.5 33,14 40,17.5" fill="#FDBA74"/>
+  <polygon points="26,17.5 33,21 33,37 26,33.5" fill="#D97757"/>
+  <polygon points="40,17.5 33,21 33,37 40,33.5" fill="#B45338"/>
+
+  <!-- Sage Monolith (Right) -->
+  <polygon points="43,32 37,29 43,26 49,29" fill="#86EFAC"/>
+  <polygon points="37,29 43,32 43,41 37,38" fill="#4D8B74"/>
+  <polygon points="49,29 43,32 43,41 49,38" fill="#2F6A56"/>
+
+  <!-- Amber Bookmark Beacon Flag on Tall Tower -->
+  <rect x="32.2" y="7" width="1.8" height="10.5" rx="0.9" fill="#F59E0B"/>
+  <polygon points="34,7.5 43.5,10 34,13.5" fill="#F59E0B"/>
 </svg>
