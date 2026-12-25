@@ -1476,6 +1476,9 @@ export function FileSystemViewport({
       } else {
         engine.flyToOverview(layout);
       }
+    } else {
+      setTooltip(null);
+      engine.flyToOverview(null);
     }
   }, [layout]);
 

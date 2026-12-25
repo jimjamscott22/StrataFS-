@@ -5,6 +5,7 @@ import {
   ChevronRight,
   ChevronUp,
   FolderOpen,
+  Home,
   Layers,
   Loader2,
   Search,
@@ -231,6 +232,24 @@ export default function App() {
     setRawEntries(entries);
   }, []);
 
+  const handleGoHome = useCallback(() => {
+    setRawEntries(null);
+    setSelectedNodeId(null);
+    setFocusedDirId(null);
+    setActiveCategory("all");
+    setBookmarkedOnly(false);
+    setSearchQuery("");
+    setDockCollapsed(false);
+    setStudioOpen(false);
+    setLoadError(null);
+    setLoadingFolder(false);
+    setIsDragOver(false);
+    setCameraCommand({ preset: "reset", nonce: Date.now() });
+    if (folderInputRef.current) {
+      folderInputRef.current.value = "";
+    }
+  }, []);
+
   const handleFolderInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
     if (!files || files.length === 0) return;
@@ -355,10 +374,30 @@ export default function App() {
 
       {/* Top Bar Contract: 1-row, 3 zones separated by gap-8, solid surface (no backdrop-filter over WebGL) */}
       <header className="z-20 flex h-14 shrink-0 items-center justify-between gap-8 border-b border-[#DDE2EA] bg-white px-6">
-        {/* Zone 1: Single-element brand wordmark */}
-        <span className="font-[family-name:var(--font-display)] text-base font-bold tracking-tight text-[#0F172A] whitespace-nowrap shrink-0">
-          StrataFS
-        </span>
+        {/* Zone 1: Brand wordmark + Home button */}
+        <div className="flex items-center gap-3 shrink-0">
+          <span className="font-[family-name:var(--font-display)] text-base font-bold tracking-tight text-[#0F172A] whitespace-nowrap">
+            StrataFS
+          </span>
+          <span className="h-4 w-px bg-[#DDE2EA]" aria-hidden="true" />
+          <button
+            type="button"
+            onClick={handleGoHome}
+            title={
+              tree
+                ? "Return to start and discard current folder view"
+                : "Reset to start screen"
+            }
+            className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors ${
+              tree
+                ? "border-[#CBD5E1] bg-white text-[#0F172A] hover:border-[#94A3B8] hover:bg-[#F8FAFC]"
+                : "border-[#E2E8F0] bg-[#F8FAFC] text-[#64748B] hover:bg-white hover:text-[#0F172A]"
+            }`}
+          >
+            <Home className="h-3.5 w-3.5" />
+            Home
+          </button>
+        </div>
 
         {/* Zone 2: Clean single-line path breadcrumb navigation */}
         <nav
