@@ -1502,27 +1502,36 @@ export function FileSystemViewport({
     }
   }, [focusedDirId, layout]);
 
-  // Respond to bottom dock camera preset buttons
+  // Respond to bottom dock camera preset buttons. Each command is handled exactly
+  // once (tracked by nonce); current layout/focus/selection are read from refs so that
+  // later state changes never replay a stale preset and hijack the camera.
+  const handledCameraNonceRef = useRef<number | null>(null);
   useEffect(() => {
     if (!cameraCommand || !engineRef.current) return;
+    if (handledCameraNonceRef.current === cameraCommand.nonce) return;
+    handledCameraNonceRef.current = cameraCommand.nonce;
+
+    const currentLayout = layoutRef.current;
+    const focusedId = focusedRef.current;
+    const selectedId = selectedRef.current;
     const { preset } = cameraCommand;
+
     if (preset === "overview" || preset === "reset") {
-      engineRef.current.flyToOverview(layout);
-    } else if (preset === "focus" && layout) {
+      engineRef.current.flyToOverview(currentLayout);
+    } else if (preset === "focus" && currentLayout) {
+      const selectedFile = selectedId ? currentLayout.fileMap.get(selectedId) : undefined;
       const dir =
-        (focusedDirId && layout.dirMap.get(focusedDirId)) ||
-        (selectedNodeId && layout.dirMap.get(selectedNodeId)) ||
-        (selectedNodeId &&
-          layout.fileMap.get(selectedNodeId) &&
-          layout.dirMap.get(layout.fileMap.get(selectedNodeId)!.dirId)) ||
-        layout.directories[0];
+        (focusedId && currentLayout.dirMap.get(focusedId)) ||
+        (selectedId && currentLayout.dirMap.get(selectedId)) ||
+        (selectedFile && currentLayout.dirMap.get(selectedFile.dirId)) ||
+        currentLayout.directories[0];
       if (dir) engineRef.current.flyToDirectory(dir, "focus");
-    } else if (preset === "topdown" && layout) {
+    } else if (preset === "topdown" && currentLayout) {
       const dir =
-        (focusedDirId && layout.dirMap.get(focusedDirId)) || layout.directories[0];
+        (focusedId && currentLayout.dirMap.get(focusedId)) || currentLayout.directories[0];
       if (dir) engineRef.current.flyToDirectory(dir, "topdown");
     }
-  }, [cameraCommand, layout, focusedDirId, selectedNodeId]);
+  }, [cameraCommand]);
 
   return (
     <div className="relative w-full h-full overflow-hidden">

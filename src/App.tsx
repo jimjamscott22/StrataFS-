@@ -271,7 +271,10 @@ export default function App() {
   };
 
   const handleDragLeave = (e: React.DragEvent) => {
-    if (e.currentTarget === e.target) {
+    // Only clear when the pointer truly leaves the root container (relatedTarget is
+    // null when leaving the window, or an element outside this subtree).
+    const next = e.relatedTarget as Node | null;
+    if (!next || !e.currentTarget.contains(next)) {
       setIsDragOver(false);
     }
   };
@@ -567,7 +570,7 @@ export default function App() {
         {/* Collapsible Unified Bottom Control Dock (zero side panels occluding 3D scene) */}
         {tree && (
           <div
-            className="pointer-events-none fixed bottom-5 left-1/2 z-20 flex w-[min(980px,95vw)] -translate-x-1/2 flex-col items-center transition-transform duration-200"
+            className="pointer-events-none fixed bottom-5 left-1/2 z-20 flex w-[min(980px,95vw)] flex-col items-center transition-transform duration-200"
             style={{
               transform: dockCollapsed
                 ? "translate(-50%, calc(100% - 34px))"
@@ -860,8 +863,10 @@ export default function App() {
       {/* On-Demand Inspector & Editable Layered SVG Blueprint Studio */}
       {studioOpen && selectedNode && (
         <BlueprintStudioModal
+          key={selectedNode.id}
           node={selectedNode}
           initialTab={studioTab}
+          onTabChange={setStudioTab}
           isBookmarked={bookmarkedIds.has(selectedNode.id)}
           onToggleBookmark={() => toggleBookmark(selectedNode.id)}
           onClose={() => setStudioOpen(false)}
