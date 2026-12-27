@@ -46,6 +46,17 @@ function getFirstShapeColor(
   return fallback;
 }
 
+/** Returns `candidate` if unused, otherwise the first free `candidate-2`, `candidate-3`, ... */
+function uniqueId(candidate: string, used: Set<string>): string {
+  let id = candidate;
+  let n = 2;
+  while (used.has(id)) {
+    id = `${candidate}-${n++}`;
+  }
+  used.add(id);
+  return id;
+}
+
 export function normalizeAndIndexSvg(svgElement: SVGSVGElement): {
   layers: SvgLayerDescriptor[];
   texts: SvgTextDescriptor[];
@@ -76,8 +87,11 @@ export function normalizeAndIndexSvg(svgElement: SVGSVGElement): {
     topGroups = [wrapper];
   }
 
+  // Layer and text IDs are used as lookup keys (getElementById / React keys), so they
+  // must be unique even if the source SVG repeats or omits them.
+  const usedIds = new Set<string>();
   const layers: SvgLayerDescriptor[] = topGroups.map((group, index) => {
-    const existingId = group.getAttribute("id") || `layer-${index + 1}`;
+    const existingId = uniqueId(group.getAttribute("id") || `layer-${index + 1}`, usedIds);
     group.setAttribute("id", existingId);
 
     const rawLabel =
@@ -108,7 +122,7 @@ export function normalizeAndIndexSvg(svgElement: SVGSVGElement): {
   // Extract all <text> nodes for live editing
   const textEls = Array.from(svgElement.querySelectorAll("text"));
   const texts: SvgTextDescriptor[] = textEls.map((el, idx) => {
-    const textId = el.getAttribute("id") || `svg-text-${idx + 1}`;
+    const textId = uniqueId(el.getAttribute("id") || `svg-text-${idx + 1}`, usedIds);
     el.setAttribute("id", textId);
     const parentGroup = el.closest("g");
     const layerLabel =

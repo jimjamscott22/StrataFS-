@@ -85,10 +85,20 @@ const IGNORED_DIRS = new Set([
   ".DS_Store",
 ]);
 
+// Dotfile configs such as ".eslintrc" / ".npmrc" (not arbitrary names ending in "rc").
+const RC_FILE_PATTERN = /^\.[\w.-]*rc$/;
+const DOTFILE_CONFIG_NAMES = new Set([
+  ".gitignore", ".gitattributes", ".editorconfig", ".dockerignore", ".npmignore",
+  ".prettierignore", ".eslintignore", ".nvmrc",
+]);
+
 export function classifyFile(filename: string): { extension: string; category: FileCategory } {
   const lower = filename.toLowerCase();
   const lastDot = lower.lastIndexOf(".");
-  const ext = lastDot > 0 ? lower.slice(lastDot + 1) : "";
+  const isEnvFile = lower === ".env" || lower.startsWith(".env.");
+  // Dotfiles such as ".gitignore" have their only dot at index 0; treat the
+  // remainder as the extension instead of discarding it.
+  const ext = isEnvFile ? "env" : lastDot >= 0 ? lower.slice(lastDot + 1) : "";
 
   if (CODE_EXTS.has(ext) || lower === "dockerfile" || lower === "makefile") {
     return { extension: ext || lower, category: "code" };
@@ -99,7 +109,7 @@ export function classifyFile(filename: string): { extension: string; category: F
   if (DOCS_EXTS.has(ext) || lower.startsWith("readme") || lower.startsWith("license")) {
     return { extension: ext || "txt", category: "docs" };
   }
-  if (DATA_EXTS.has(ext) || lower.startsWith(".env") || lower.endsWith("rc")) {
+  if (DATA_EXTS.has(ext) || isEnvFile || RC_FILE_PATTERN.test(lower) || DOTFILE_CONFIG_NAMES.has(lower)) {
     return { extension: ext || "cfg", category: "data" };
   }
   return { extension: ext || "bin", category: "other" };
@@ -144,14 +154,27 @@ export function buildFileTree(
   let ignoredCount = 0;
   const filtered: Array<{ segments: string[]; file: File }> = [];
 
+  const normalized: Array<{ segments: string[]; file: File }> = [];
   for (const entry of entries) {
     const cleanPath = entry.relativePath.replace(/^\/+/, "").replace(/\\/g, "/");
     const segments = cleanPath.split("/").filter(Boolean);
-    if (!segments.length) continue;
+    if (segments.length) normalized.push({ segments, file: entry.file });
+  }
 
+  // When every entry lives under one selected folder, that folder's own name
+  // (segment 0) is the root: never treat it as an ignorable build directory.
+  const rootSegment = normalized[0]?.segments[0];
+  const hasSelectedRoot =
+    normalized.length > 0 &&
+    normalized.every((item) => item.segments[0] === rootSegment && item.segments.length > 1);
+  const ignoreFrom = hasSelectedRoot ? 1 : 0;
+
+  for (const { segments, file } of normalized) {
+    // Only intermediate directory segments are checked; the filename itself is not.
+    const dirSegments = segments.slice(ignoreFrom, -1);
     if (
       options.ignoreBuildDirs &&
-      segments.some((seg) => IGNORED_DIRS.has(seg))
+      dirSegments.some((seg) => IGNORED_DIRS.has(seg))
     ) {
       ignoredCount++;
       continue;
@@ -162,7 +185,7 @@ export function buildFileTree(
       continue;
     }
 
-    filtered.push({ segments, file: entry.file });
+    filtered.push({ segments, file });
   }
 
   if (!filtered.length) return null;
@@ -418,7 +441,16 @@ const TEXT_PREVIEW_EXTS = new Set([
   "css", "scss", "html", "htm", "xml", "svg", "yaml", "yml", "toml", "ini",
   "env", "sh", "bash", "py", "rs", "go", "java", "c", "h", "cpp", "hpp",
   "rb", "php", "sql", "csv", "tsv", "gitignore", "license", "dockerfile",
+  "makefile", "gitattributes", "editorconfig", "dockerignore", "npmignore",
+  "cfg", "conf", "jsonc", "graphql", "gql", "proto", "less", "vue", "svelte",
+  "kt", "swift", "zsh", "glsl", "wgsl", "rst", "adoc", "tex",
 ]);
+
+function isTextPreviewable(node: FileNode): boolean {
+  const ext = node.extension.toLowerCase();
+  if (TEXT_PREVIEW_EXTS.has(ext)) return true;
+  return RC_FILE_PATTERN.test(node.name.toLowerCase());
+}
 
 const IMAGE_PREVIEW_EXTS = new Set(["png", "jpg", "jpeg", "gif", "webp", "svg", "avif", "bmp"]);
 
@@ -442,7 +474,7 @@ export async function readLocalFilePreview(node: FileNode): Promise<LocalFilePre
     };
   }
 
-  if (TEXT_PREVIEW_EXTS.has(ext) || node.file.type.startsWith("text/") || ext === "svg") {
+  if (isTextPreviewable(node) || node.file.type.startsWith("text/") || ext === "svg") {
     const MAX_BYTES = 32_768;
     const slice = node.file.slice(0, MAX_BYTES);
     const text = await slice.text();

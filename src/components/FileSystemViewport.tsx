@@ -247,9 +247,15 @@ function createBeveledUnitMonolithGeometry(): THREE.BufferGeometry {
   return geom;
 }
 
+const ROOT_DIR_ID = "dir::root";
+
 function disposeObjectTree(root: THREE.Object3D): void {
   root.traverse((obj) => {
     const mesh = obj as THREE.Mesh;
+    // Frees the GPU buffers backing instanceMatrix / instanceColor.
+    if ((obj as THREE.InstancedMesh).isInstancedMesh) {
+      (obj as THREE.InstancedMesh).dispose();
+    }
     if (mesh.geometry && !mesh.userData.sharedGeometry) {
       mesh.geometry.dispose();
     }
@@ -349,9 +355,11 @@ export function FileSystemViewport({
 
     // Procedural RoomEnvironment studio reflection map on all devices
     const pmremGenerator = new THREE.PMREMGenerator(renderer);
-    const envRT = pmremGenerator.fromScene(new RoomEnvironment(), 0.04);
+    const roomEnvironment = new RoomEnvironment();
+    const envRT = pmremGenerator.fromScene(roomEnvironment, 0.04);
     scene.environment = envRT.texture;
     pmremGenerator.dispose();
+    roomEnvironment.dispose();
 
     // 3-Point Architectural Studio Lighting (warm key + cool hemisphere + cool rim)
     const hemiLight = new THREE.HemisphereLight("#EAF2FF", "#CBD5E1", 0.95);
@@ -1195,6 +1203,7 @@ export function FileSystemViewport({
 
     // Raycasting & Pointer Interactions
     const raycaster = new THREE.Raycaster();
+    let primaryPressed = false;
     let pointerDownX = 0;
     let pointerDownY = 0;
     let lastHoverCheck = 0;
@@ -1254,6 +1263,8 @@ export function FileSystemViewport({
     const handlePointerDown = (e: PointerEvent) => {
       pointerDownX = e.clientX;
       pointerDownY = e.clientY;
+      // Only a primary-button press can start a click (right/middle drags are orbit/pan).
+      primaryPressed = e.button === 0;
     };
 
     const handlePointerMove = (e: PointerEvent) => {
@@ -1323,6 +1334,8 @@ export function FileSystemViewport({
     };
 
     const handlePointerUp = (e: PointerEvent) => {
+      if (e.button !== 0 || !primaryPressed) return;
+      primaryPressed = false;
       const dx = e.clientX - pointerDownX;
       const dy = e.clientY - pointerDownY;
       if (dx * dx + dy * dy > 36) return; // Ignore orbit drag
@@ -1464,19 +1477,33 @@ export function FileSystemViewport({
     };
   }, []);
 
-  // Rebuild 3D geometry when layout changes
+  // Rebuild 3D geometry when layout changes. The camera only moves when the set of
+  // directories changed (a new folder / filter); a pure height-scale re-layout
+  // (Log <-> Linear) keeps the user's current view.
+  const prevLayoutDirIdsRef = useRef<string[] | null>(null);
   useEffect(() => {
     const engine = engineRef.current;
     if (!engine) return;
     engine.rebuildScene(layout);
     if (layout) {
-      const targetDir = focusedRef.current ? layout.dirMap.get(focusedRef.current) : null;
-      if (targetDir) {
+      const dirIds = layout.directories.map((d) => `${d.node.id}:${d.renderedFileCount}`);
+      const prevIds = prevLayoutDirIdsRef.current;
+      prevLayoutDirIdsRef.current = dirIds;
+      const sameStructure =
+        prevIds !== null &&
+        prevIds.length === dirIds.length &&
+        prevIds.every((id, i) => id === dirIds[i]);
+      if (sameStructure) return;
+
+      const focusedId = focusedRef.current;
+      const targetDir = focusedId ? layout.dirMap.get(focusedId) : null;
+      if (targetDir && targetDir.node.id !== ROOT_DIR_ID) {
         engine.flyToDirectory(targetDir, "focus");
       } else {
         engine.flyToOverview(layout);
       }
     } else {
+      prevLayoutDirIdsRef.current = null;
       setTooltip(null);
       engine.flyToOverview(null);
     }
@@ -1493,14 +1520,20 @@ export function FileSystemViewport({
     engineRef.current?.updateVisualStates();
   }, [selectedNodeId, focusedDirId, activeCategory, bookmarkedOnly]);
 
-  // Smoothly fly camera when focusedDirId changes
+  // Smoothly fly camera when focusedDirId changes. Depends on focus only (layout is
+  // read from a ref) so re-layouts don't snap the camera, and the initial null -> root
+  // assignment on load doesn't override the overview fly-to.
+  const prevFocusedDirIdRef = useRef<string | null>(null);
   useEffect(() => {
-    if (!layout || !focusedDirId) return;
-    const dir = layout.dirMap.get(focusedDirId);
+    const prev = prevFocusedDirIdRef.current;
+    prevFocusedDirIdRef.current = focusedDirId;
+    const currentLayout = layoutRef.current;
+    if (!currentLayout || !focusedDirId || prev === null) return;
+    const dir = currentLayout.dirMap.get(focusedDirId);
     if (dir) {
       engineRef.current?.flyToDirectory(dir, "focus");
     }
-  }, [focusedDirId, layout]);
+  }, [focusedDirId]);
 
   // Respond to bottom dock camera preset buttons. Each command is handled exactly
   // once (tracked by nonce); current layout/focus/selection are read from refs so that

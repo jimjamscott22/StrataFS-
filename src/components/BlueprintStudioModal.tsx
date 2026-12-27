@@ -342,6 +342,8 @@ export function BlueprintStudioModal({
     const group = svg.querySelector(`g[id="${CSS.escape(layerId)}"]`) as SVGGElement | null;
     if (!group) return;
     group.setAttribute("opacity", opacity.toFixed(2));
+    // An inline style (e.g. imported `style="opacity:.3"`) would override the attribute.
+    group.style.opacity = "";
     setLayers((prev) =>
       prev.map((l) => (l.id === layerId ? { ...l, opacity } : l))
     );
@@ -372,6 +374,25 @@ export function BlueprintStudioModal({
       }
     });
 
+    // Text glyphs are painted with `fill`, so restyle them with the layer too.
+    const restyledTextIds = new Set<string>();
+    if (attr === "fill") {
+      group.querySelectorAll("text").forEach((textEl) => {
+        textEl.setAttribute("fill", hex);
+        textEl.querySelectorAll("tspan").forEach((span) => {
+          if (span.hasAttribute("fill")) span.setAttribute("fill", hex);
+        });
+        const id = textEl.getAttribute("id");
+        if (id) restyledTextIds.add(id);
+        updatedAny = true;
+      });
+      if (restyledTextIds.size > 0) {
+        setTexts((prev) =>
+          prev.map((t) => (restyledTextIds.has(t.id) ? { ...t, fill: hex } : t))
+        );
+      }
+    }
+
     if (!updatedAny) {
       group.setAttribute(attr, hex);
     }
@@ -392,7 +413,20 @@ export function BlueprintStudioModal({
     if (!svg) return;
     const el = svg.querySelector(`text[id="${CSS.escape(textId)}"]`) as SVGTextElement | null;
     if (!el) return;
-    el.textContent = nextValue;
+    // Keep <tspan> structure (position/style attributes) intact: write into the first
+    // tspan and drop the rest, rather than flattening everything with textContent.
+    const firstSpan = el.querySelector("tspan");
+    if (firstSpan) {
+      el.querySelectorAll("tspan").forEach((span) => {
+        if (span !== firstSpan) span.remove();
+      });
+      Array.from(el.childNodes).forEach((child) => {
+        if (child.nodeType === Node.TEXT_NODE) child.remove();
+      });
+      firstSpan.textContent = nextValue;
+    } else {
+      el.textContent = nextValue;
+    }
     setTexts((prev) =>
       prev.map((t) => (t.id === textId ? { ...t, content: nextValue } : t))
     );
@@ -840,18 +874,17 @@ export function BlueprintStudioModal({
                 </div>
 
                 {/* Live Sanitized SVG Stage */}
-                <div className="relative flex flex-1 items-center justify-center overflow-auto p-6">
+                <div className="relative flex flex-1 items-center-safe justify-center-safe overflow-auto p-6">
                   <div
                     ref={svgHostRef}
-                    className={`transition-transform duration-150 ${
+                    className={
                       hasSvg
-                        ? "w-full max-w-[920px] rounded-lg border border-[#CBD5E1] bg-white shadow-sm"
+                        ? "shrink-0 rounded-lg border border-[#CBD5E1] bg-white shadow-sm"
                         : "hidden"
-                    }`}
-                    style={{
-                      transform: `scale(${zoom})`,
-                      transformOrigin: "center center",
-                    }}
+                    }
+                    // Zoom by resizing (not transform: scale) so the scroll area grows and the
+                    // top/left edges stay reachable when zoomed in.
+                    style={{ width: `calc(min(100%, 920px) * ${zoom})` }}
                   />
 
                   {!hasSvg && !generating && (

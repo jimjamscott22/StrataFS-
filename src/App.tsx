@@ -107,6 +107,16 @@ export default function App() {
     return buildFileTree(rawEntries, { ignoreBuildDirs });
   }, [rawEntries, ignoreBuildDirs]);
 
+  // If toggling the build-folder filter leaves nothing to show, say why instead
+  // of silently dropping back to the landing screen.
+  useEffect(() => {
+    if (rawEntries && rawEntries.length > 0 && !tree) {
+      setLoadError(
+        "No visible files remain with \"Ignore build folders\" enabled. Disable it to include them."
+      );
+    }
+  }, [rawEntries, tree]);
+
   // Compute 3D architectural plinth/monolith/bridge coordinates
   const layout = useMemo(() => {
     if (!tree) return null;
@@ -131,14 +141,14 @@ export default function App() {
 
   const selectedNode: FSNode | null = useMemo(() => {
     if (!tree) return null;
+    // Mirror the 3D selection exactly: clicking empty space clears it, and the
+    // dock/inspector must reflect that instead of silently falling back to the
+    // focused directory.
     if (selectedNodeId && tree.nodesById.has(selectedNodeId)) {
       return tree.nodesById.get(selectedNodeId) ?? null;
     }
-    if (focusedDirId && tree.nodesById.has(focusedDirId)) {
-      return tree.nodesById.get(focusedDirId) ?? null;
-    }
-    return tree.root;
-  }, [tree, selectedNodeId, focusedDirId]);
+    return null;
+  }, [tree, selectedNodeId]);
 
   const breadcrumbDirs = useMemo(() => {
     if (!tree) return [];
@@ -225,12 +235,20 @@ export default function App() {
       setLoadError("No readable files were found in the selected folder.");
       return;
     }
+    // Don't discard a previously loaded folder if the new one yields nothing
+    // to show (e.g. everything is filtered out as a build directory).
+    if (!buildFileTree(entries, { ignoreBuildDirs })) {
+      setLoadError(
+        "No visible files were found. The folder may only contain build/dependency directories — disable \"Ignore build folders\" to include them."
+      );
+      return;
+    }
     setLoadError(null);
     setActiveCategory("all");
     setBookmarkedOnly(false);
     setSearchQuery("");
     setRawEntries(entries);
-  }, []);
+  }, [ignoreBuildDirs]);
 
   const handleGoHome = useCallback(() => {
     setRawEntries(null);
@@ -329,6 +347,10 @@ export default function App() {
       }
 
       if (typing) return;
+      // Leave browser/OS shortcuts (Ctrl+B, Cmd+H, Alt+Backspace, ...) alone.
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      // Don't fire viewport shortcuts behind the open inspector modal.
+      if (studioOpen) return;
 
       if (e.key === "h" || e.key === "H") {
         setDockCollapsed((prev) => !prev);
