@@ -9,7 +9,35 @@
     <meta property="og:description" content="Modern architectural 3D local file system navigator inspired by Jurassic Park's fsn, with an interactive layered SVG blueprint studio." />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="theme-color" content="#0F172A" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#F3F5F8" />
+    <script>
+      (function () {
+        var themes = {
+          atelier: { mode: "light", color: "#F3F5F8" },
+          parchment: { mode: "light", color: "#F5F0E6" },
+          obsidian: { mode: "dark", color: "#0B1120" },
+          blueprint: { mode: "dark", color: "#081428" },
+        };
+        var id = null;
+        try {
+          id = localStorage.getItem("stratafs_theme");
+        } catch (e) {}
+        if (!id || !themes[id]) {
+          id =
+            window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches
+              ? "obsidian"
+              : "atelier";
+        }
+        var t = themes[id];
+        document.documentElement.dataset.theme = id;
+        document.documentElement.dataset.themeMode = t.mode;
+        var cs = document.querySelector('meta[name="color-scheme"]');
+        if (cs) cs.setAttribute("content", t.mode);
+        var tc = document.querySelector('meta[name="theme-color"]');
+        if (tc) tc.setAttribute("content", t.color);
+      })();
+    </script>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="shortcut icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" href="/favicon.svg" />
@@ -20,7 +48,7 @@
       rel="stylesheet"
     />
   </head>
-  <body class="bg-[#F3F5F8] text-[#111827] antialiased selection:bg-[#2563EB]/15 selection:text-[#1D4ED8] overflow-hidden">
+  <body class="antialiased overflow-hidden">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
