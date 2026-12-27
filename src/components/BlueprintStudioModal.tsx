@@ -44,6 +44,7 @@ interface BlueprintStudioModalProps {
   onToggleBookmark?: () => void;
   onClose: () => void;
   onSelectChildNode?: (nodeId: string) => void;
+  onTabChange?: (tab: "inspect" | "blueprint") => void;
 }
 
 const SWATCH_PALETTE = [
@@ -64,8 +65,17 @@ export function BlueprintStudioModal({
   onToggleBookmark,
   onClose,
   onSelectChildNode,
+  onTabChange,
 }: BlueprintStudioModalProps) {
-  const [activeTab, setActiveTab] = useState<"inspect" | "blueprint">(initialTab);
+  const [activeTab, setActiveTabState] = useState<"inspect" | "blueprint">(initialTab);
+  const setActiveTab = useCallback(
+    (tab: "inspect" | "blueprint") => {
+      setActiveTabState(tab);
+      onTabChange?.(tab);
+    },
+    [onTabChange]
+  );
+  const generateAbortRef = useRef<AbortController | null>(null);
   const [editorSubTab, setEditorSubTab] = useState<"layers" | "text">("layers");
 
   // Local file preview state
@@ -162,8 +172,26 @@ export function BlueprintStudioModal({
     [refreshEditorIndex]
   );
 
+  const cancelGeneration = useCallback(() => {
+    generateAbortRef.current?.abort();
+    generateAbortRef.current = null;
+    setGenerating(false);
+  }, []);
+
+  // Abort any in-flight generation when the modal unmounts (close or node change re-key)
+  useEffect(() => {
+    return () => {
+      generateAbortRef.current?.abort();
+      generateAbortRef.current = null;
+    };
+  }, []);
+
   // Generate layered SVG using Nano Banana 3 on the server
   const handleGenerateAiBlueprint = async () => {
+    generateAbortRef.current?.abort();
+    const controller = new AbortController();
+    generateAbortRef.current = controller;
+
     setGenerating(true);
     setErrorMsg(null);
     setPngFallbackUrl(null);
@@ -185,6 +213,7 @@ export function BlueprintStudioModal({
       const response = await fetch("/api/blueprint/svg", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        signal: controller.signal,
         body: JSON.stringify({
           nodeType: node.kind,
           name: node.name,
@@ -207,6 +236,8 @@ export function BlueprintStudioModal({
         error?: string;
       };
 
+      if (controller.signal.aborted) return;
+
       if (!response.ok) {
         if (payload.previewDataUrl) setPngFallbackUrl(payload.previewDataUrl);
         setErrorMsg(
@@ -225,18 +256,24 @@ export function BlueprintStudioModal({
         setErrorMsg("No editable SVG layers were returned for this request.");
       }
     } catch (err) {
+      if (controller.signal.aborted) return;
       setErrorMsg(
         err instanceof Error
           ? err.message
           : "Network error contacting the blueprint server."
       );
     } finally {
-      setGenerating(false);
+      // Only the most recent request owns the loading flag
+      if (generateAbortRef.current === controller) {
+        generateAbortRef.current = null;
+        setGenerating(false);
+      }
     }
   };
 
   // Build deterministic local architectural schematic SVG from real local folder/file metadata
   const handleBuildLocalSchematic = () => {
+    cancelGeneration();
     setErrorMsg(null);
     setPngFallbackUrl(null);
     const localSvg = buildLocalArchitecturalBlueprintSvg(node);
@@ -250,6 +287,7 @@ export function BlueprintStudioModal({
     if (!file) return;
     try {
       const text = await file.text();
+      cancelGeneration();
       setErrorMsg(null);
       mountSanitizedSvg(text, `Imported · ${file.name}`);
     } catch {
@@ -660,9 +698,12 @@ export function BlueprintStudioModal({
           </div>
         )}
 
-        {/* Tab 2: Editable Layered SVG Blueprint Studio */}
-        {activeTab === "blueprint" && (
-          <div className="flex min-h-0 flex-1 flex-col">
+        {/* Tab 2: Editable Layered SVG Blueprint Studio.
+            Kept mounted (hidden when inactive) so the imperatively-mounted
+            SVG DOM survives tab switches. */}
+          <div
+            className={`min-h-0 flex-1 flex-col ${activeTab === "blueprint" ? "flex" : "hidden"}`}
+          >
             {/* Generation Controls Toolbar */}
             <div className="flex flex-wrap items-center gap-2.5 border-b border-[#E2E8F0] bg-[#F8FAFC] px-6 py-3">
               <input
@@ -1088,7 +1129,6 @@ export function BlueprintStudioModal({
               </div>
             </div>
           </div>
-        )}
       </div>
     </div>
   );
