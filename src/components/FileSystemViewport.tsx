@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { CATEGORY_META, formatBytes } from "../lib/fsParser";
+import type { AppTheme, ViewportThemePalette } from "../lib/themes";
 import type {
   CameraPreset,
   FileCategory,
@@ -14,6 +15,7 @@ import type {
 
 interface FileSystemViewportProps {
   layout: SceneLayout | null;
+  theme: AppTheme;
   selectedNodeId: string | null;
   focusedDirId: string | null;
   activeCategory: FileCategory | "all";
@@ -56,18 +58,21 @@ function detectSoftwareWebGL(): boolean {
   }
 }
 
-function createDraftingFloorTexture(maxAnisotropy: number): THREE.CanvasTexture {
+function createDraftingFloorTexture(
+  palette: ViewportThemePalette,
+  maxAnisotropy: number
+): THREE.CanvasTexture {
   const size = 512;
   const canvas = document.createElement("canvas");
   canvas.width = size;
   canvas.height = size;
   const ctx = canvas.getContext("2d")!;
 
-  ctx.fillStyle = "#F3F5F8";
+  ctx.fillStyle = palette.floorBase;
   ctx.fillRect(0, 0, size, size);
 
   // Subtle architectural minor grid
-  ctx.strokeStyle = "#E5EAF1";
+  ctx.strokeStyle = palette.floorMinorGrid;
   ctx.lineWidth = 1;
   const step = size / 8;
   for (let i = 0; i <= 8; i++) {
@@ -83,12 +88,12 @@ function createDraftingFloorTexture(maxAnisotropy: number): THREE.CanvasTexture 
   }
 
   // Major structural axis line
-  ctx.strokeStyle = "#D4DCE7";
+  ctx.strokeStyle = palette.floorMajorGrid;
   ctx.lineWidth = 1.5;
   ctx.strokeRect(0.75, 0.75, size - 1.5, size - 1.5);
 
   // Crisp drafting crosshair at corner
-  ctx.strokeStyle = "#B8C4D4";
+  ctx.strokeStyle = palette.floorCrosshair;
   ctx.lineWidth = 1.5;
   ctx.beginPath();
   ctx.moveTo(0, 10);
@@ -105,17 +110,20 @@ function createDraftingFloorTexture(maxAnisotropy: number): THREE.CanvasTexture 
   return texture;
 }
 
-function createPlinthDeckTexture(maxAnisotropy: number): THREE.CanvasTexture {
+function createPlinthDeckTexture(
+  palette: ViewportThemePalette,
+  maxAnisotropy: number
+): THREE.CanvasTexture {
   const size = 256;
   const canvas = document.createElement("canvas");
   canvas.width = size;
   canvas.height = size;
   const ctx = canvas.getContext("2d")!;
 
-  ctx.fillStyle = "#F9FAFC";
+  ctx.fillStyle = palette.deckBase;
   ctx.fillRect(0, 0, size, size);
 
-  ctx.strokeStyle = "#E6EBF2";
+  ctx.strokeStyle = palette.deckMinorGrid;
   ctx.lineWidth = 1;
   const step = size / 4;
   for (let i = 1; i < 4; i++) {
@@ -130,7 +138,7 @@ function createPlinthDeckTexture(maxAnisotropy: number): THREE.CanvasTexture {
     ctx.stroke();
   }
 
-  ctx.strokeStyle = "#DCE3EE";
+  ctx.strokeStyle = palette.deckBorder;
   ctx.lineWidth = 2;
   ctx.strokeRect(1, 1, size - 2, size - 2);
 
@@ -147,6 +155,7 @@ function createNameplateTexture(
   meta: string,
   isHighlighted: boolean,
   isBookmarked: boolean,
+  palette: ViewportThemePalette,
   maxAnisotropy: number
 ): THREE.CanvasTexture {
   const canvas = document.createElement("canvas");
@@ -154,32 +163,32 @@ function createNameplateTexture(
   canvas.height = 112;
   const ctx = canvas.getContext("2d")!;
 
-  ctx.fillStyle = isHighlighted ? "#1E3A8A" : "#FFFFFF";
+  ctx.fillStyle = isHighlighted ? palette.nameplateBgActive : palette.nameplateBg;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
   ctx.strokeStyle = isHighlighted
-    ? "#2563EB"
+    ? palette.nameplateBorderActive
     : isBookmarked
-      ? "#D97706"
-      : "#CBD5E1";
+      ? palette.nameplateBorderBookmarked
+      : palette.nameplateBorder;
   ctx.lineWidth = isBookmarked && !isHighlighted ? 6 : 4;
   ctx.strokeRect(2, 2, canvas.width - 4, canvas.height - 4);
 
-  // Subtle architectural corner tick (amber when bookmarked, cobalt otherwise)
+  // Subtle architectural corner tick (amber when bookmarked, theme accent otherwise)
   ctx.fillStyle = isBookmarked
-    ? "#F59E0B"
+    ? palette.nameplateTickBookmarked
     : isHighlighted
-      ? "#60A5FA"
-      : "#2563EB";
+      ? palette.nameplateTickActive
+      : palette.nameplateTick;
   ctx.fillRect(18, 22, 6, 68);
 
   const clippedTitle = title.length > 26 ? `${title.slice(0, 24)}…` : title;
-  ctx.fillStyle = isHighlighted ? "#FFFFFF" : "#0F172A";
+  ctx.fillStyle = isHighlighted ? palette.nameplateTitleActive : palette.nameplateTitle;
   ctx.font = '600 32px "Plus Jakarta Sans", system-ui, sans-serif';
   ctx.textBaseline = "middle";
   ctx.fillText(clippedTitle, 38, 44);
 
-  ctx.fillStyle = isHighlighted ? "#BFDBFE" : "#64748B";
+  ctx.fillStyle = isHighlighted ? palette.nameplateMetaActive : palette.nameplateMeta;
   ctx.font = '500 20px "IBM Plex Mono", monospace';
   ctx.fillText(meta, 38, 82);
 
@@ -271,6 +280,7 @@ function disposeObjectTree(root: THREE.Object3D): void {
 
 export function FileSystemViewport({
   layout,
+  theme,
   selectedNodeId,
   focusedDirId,
   activeCategory,
@@ -292,6 +302,9 @@ export function FileSystemViewport({
   const layoutRef = useRef<SceneLayout | null>(layout);
   layoutRef.current = layout;
 
+  const themeRef = useRef<AppTheme>(theme);
+  themeRef.current = theme;
+
   const selectedRef = useRef<string | null>(selectedNodeId);
   selectedRef.current = selectedNodeId;
 
@@ -312,6 +325,7 @@ export function FileSystemViewport({
     rebuildScene: (nextLayout: SceneLayout | null) => void;
     rebuildBookmarks: () => void;
     updateVisualStates: () => void;
+    applyTheme: (nextTheme: AppTheme) => void;
     flyToDirectory: (dir: LayoutDirectory, mode?: "focus" | "topdown") => void;
     flyToOverview: (targetLayout: SceneLayout | null) => void;
     requestRender: () => void;
@@ -322,13 +336,14 @@ export function FileSystemViewport({
     const container = mountRef.current;
     if (!container) return;
 
+    const initialPalette = themeRef.current.viewport;
     const isSoftwareGl = detectSoftwareWebGL();
     const width = container.clientWidth || window.innerWidth;
     const height = container.clientHeight || window.innerHeight;
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color("#F3F5F8");
-    scene.fog = new THREE.FogExp2("#F3F5F8", 0.0072);
+    scene.background = new THREE.Color(initialPalette.background);
+    scene.fog = new THREE.FogExp2(initialPalette.fog, initialPalette.fogDensity);
 
     const camera = new THREE.PerspectiveCamera(44, width / height, 0.1, 450);
     camera.position.set(11, 10, 15);
@@ -339,7 +354,7 @@ export function FileSystemViewport({
     });
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.06;
+    renderer.toneMappingExposure = initialPalette.exposure;
     renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
     renderer.setSize(width, height);
     renderer.shadowMap.enabled = !isSoftwareGl;
@@ -354,10 +369,17 @@ export function FileSystemViewport({
     pmremGenerator.dispose();
 
     // 3-Point Architectural Studio Lighting (warm key + cool hemisphere + cool rim)
-    const hemiLight = new THREE.HemisphereLight("#EAF2FF", "#CBD5E1", 0.95);
+    const hemiLight = new THREE.HemisphereLight(
+      initialPalette.hemiSky,
+      initialPalette.hemiGround,
+      initialPalette.hemiIntensity
+    );
     scene.add(hemiLight);
 
-    const keyLight = new THREE.DirectionalLight("#FFF8EE", 1.75);
+    const keyLight = new THREE.DirectionalLight(
+      initialPalette.keyColor,
+      initialPalette.keyIntensity
+    );
     keyLight.position.set(22, 36, 20);
     keyLight.castShadow = !isSoftwareGl;
     keyLight.shadow.mapSize.set(2048, 2048);
@@ -371,12 +393,15 @@ export function FileSystemViewport({
     keyLight.shadow.normalBias = 0.02;
     scene.add(keyLight);
 
-    const rimLight = new THREE.DirectionalLight("#DBEAFE", 0.65);
+    const rimLight = new THREE.DirectionalLight(
+      initialPalette.rimColor,
+      initialPalette.rimIntensity
+    );
     rimLight.position.set(-24, 18, -26);
     scene.add(rimLight);
 
     // Infinite architectural drafting floor plane
-    const floorTexture = createDraftingFloorTexture(maxAnisotropy);
+    let floorTexture = createDraftingFloorTexture(initialPalette, maxAnisotropy);
     const floorGeom = new THREE.PlaneGeometry(420, 420);
     const floorMat = new THREE.MeshStandardMaterial({
       map: floorTexture,
@@ -393,7 +418,7 @@ export function FileSystemViewport({
     const originGroup = new THREE.Group();
     const ringGeom = new THREE.RingGeometry(2.1, 2.22, 64);
     const ringMat = new THREE.MeshBasicMaterial({
-      color: "#CBD5E1",
+      color: initialPalette.originRing,
       side: THREE.DoubleSide,
       polygonOffset: true,
       polygonOffsetFactor: -1,
@@ -415,17 +440,17 @@ export function FileSystemViewport({
 
     // Selection & hover architectural wireframe brackets
     const highlightGeom = new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1));
-    const selectHighlight = new THREE.LineSegments(
-      highlightGeom,
-      new THREE.LineBasicMaterial({ color: "#2563EB" })
-    );
+    const selectHighlightMat = new THREE.LineBasicMaterial({
+      color: initialPalette.selectHighlight,
+    });
+    const selectHighlight = new THREE.LineSegments(highlightGeom, selectHighlightMat);
     selectHighlight.visible = false;
     scene.add(selectHighlight);
 
-    const hoverHighlight = new THREE.LineSegments(
-      highlightGeom,
-      new THREE.LineBasicMaterial({ color: "#64748B" })
-    );
+    const hoverHighlightMat = new THREE.LineBasicMaterial({
+      color: initialPalette.hoverHighlight,
+    });
+    const hoverHighlight = new THREE.LineSegments(highlightGeom, hoverHighlightMat);
     hoverHighlight.visible = false;
     scene.add(hoverHighlight);
 
@@ -435,15 +460,15 @@ export function FileSystemViewport({
     const sharedFlagBladeGeom = createFlagBladeGeometry();
     const sharedMastGeom = new THREE.CylinderGeometry(0.024, 0.028, 1, 12);
     const sharedCollarGeom = new THREE.CylinderGeometry(0.085, 0.11, 0.07, 16);
-    const sharedDeckTexture = createPlinthDeckTexture(maxAnisotropy);
+    let sharedDeckTexture = createPlinthDeckTexture(initialPalette, maxAnisotropy);
 
     const foundationMat = new THREE.MeshStandardMaterial({
-      color: "#CBD4E1",
+      color: initialPalette.foundation,
       roughness: 0.78,
       metalness: 0.06,
     });
     const plinthSlabMat = new THREE.MeshStandardMaterial({
-      color: "#FFFFFF",
+      color: initialPalette.plinthSlab,
       roughness: 0.44,
       metalness: 0.04,
     });
@@ -458,59 +483,59 @@ export function FileSystemViewport({
     plinthDeckMat.userData = { sharedTexture: true };
 
     const trimDefaultMat = new THREE.MeshStandardMaterial({
-      color: "#94A3B8",
+      color: initialPalette.trimDefault,
       roughness: 0.28,
       metalness: 0.72,
     });
     const trimActiveMat = new THREE.MeshStandardMaterial({
-      color: "#2563EB",
+      color: initialPalette.trimActive,
       roughness: 0.25,
       metalness: 0.45,
-      emissive: new THREE.Color("#1D4ED8"),
+      emissive: new THREE.Color(initialPalette.trimActiveEmissive),
       emissiveIntensity: 0.2,
     });
     const trimBookmarkedMat = new THREE.MeshStandardMaterial({
-      color: "#D97706",
+      color: initialPalette.trimBookmarked,
       roughness: 0.26,
       metalness: 0.62,
-      emissive: new THREE.Color("#B45309"),
+      emissive: new THREE.Color(initialPalette.trimBookmarkedEmissive),
       emissiveIntensity: 0.16,
     });
     const bridgeBeamMat = new THREE.MeshStandardMaterial({
-      color: "#D8E0EB",
+      color: initialPalette.bridgeBeam,
       roughness: 0.38,
       metalness: 0.42,
     });
     const bridgeRailMat = new THREE.MeshStandardMaterial({
-      color: "#3B82F6",
+      color: initialPalette.bridgeRail,
       roughness: 0.3,
       metalness: 0.35,
     });
     const bridgePierMat = new THREE.MeshStandardMaterial({
-      color: "#94A3B8",
+      color: initialPalette.bridgePier,
       roughness: 0.52,
       metalness: 0.35,
     });
     const capMat = new THREE.MeshStandardMaterial({
-      color: "#E2E8F0",
+      color: initialPalette.cap,
       roughness: 0.24,
       metalness: 0.78,
     });
     const beaconMastMat = new THREE.MeshStandardMaterial({
-      color: "#B45309",
+      color: initialPalette.beaconMast,
       roughness: 0.24,
       metalness: 0.82,
     });
     const beaconCollarMat = new THREE.MeshStandardMaterial({
-      color: "#334155",
+      color: initialPalette.beaconCollar,
       roughness: 0.42,
       metalness: 0.58,
     });
     const beaconFlagMat = new THREE.MeshStandardMaterial({
-      color: "#F59E0B",
+      color: initialPalette.beaconFlag,
       roughness: 0.32,
       metalness: 0.14,
-      emissive: new THREE.Color("#D97706"),
+      emissive: new THREE.Color(initialPalette.beaconFlagEmissive),
       emissiveIntensity: 0.18,
     });
 
@@ -812,6 +837,7 @@ export function FileSystemViewport({
             itemLabel,
             isActive,
             isBookmarked,
+            themeRef.current.viewport,
             maxAnisotropy
           );
           oldMat.needsUpdate = true;
@@ -829,6 +855,7 @@ export function FileSystemViewport({
 
       // Update file monolith visibility (scale) + colors for category/bookmark filter + selection
       if (fileInstancedMesh && capInstancedMesh && renderedFiles.length > 0) {
+        const palette = themeRef.current.viewport;
         _tmpQuat.identity();
         for (let i = 0; i < renderedFiles.length; i++) {
           const lf = renderedFiles[i];
@@ -859,12 +886,12 @@ export function FileSystemViewport({
           const isSelected = lf.node.id === selId;
 
           if (isSelected) {
-            _tmpColor.set("#2563EB");
+            _tmpColor.set(palette.selectedFile);
           } else if (isMatch) {
             _tmpColor.set(meta.hex);
           } else {
-            // Subdue non-matching files into pale architectural limestone
-            _tmpColor.set("#D8DFE9");
+            // Subdue non-matching files into theme-matched neutral stone
+            _tmpColor.set(palette.subduedFile);
           }
           fileInstancedMesh.setColorAt(i, _tmpColor);
         }
@@ -1013,6 +1040,7 @@ export function FileSystemViewport({
           itemLabel,
           false,
           false,
+          themeRef.current.viewport,
           maxAnisotropy
         );
         const signMat = new THREE.MeshStandardMaterial({
@@ -1184,10 +1212,79 @@ export function FileSystemViewport({
       requestRender();
     }
 
+    function applyTheme(nextTheme: AppTheme) {
+      const palette = nextTheme.viewport;
+
+      scene.background = new THREE.Color(palette.background);
+      scene.fog = new THREE.FogExp2(palette.fog, palette.fogDensity);
+      renderer.toneMappingExposure = palette.exposure;
+
+      hemiLight.color.set(palette.hemiSky);
+      hemiLight.groundColor.set(palette.hemiGround);
+      hemiLight.intensity = palette.hemiIntensity;
+
+      keyLight.color.set(palette.keyColor);
+      keyLight.intensity = palette.keyIntensity;
+
+      rimLight.color.set(palette.rimColor);
+      rimLight.intensity = palette.rimIntensity;
+
+      const nextFloorTex = createDraftingFloorTexture(palette, maxAnisotropy);
+      floorMat.map = nextFloorTex;
+      floorMat.needsUpdate = true;
+      floorTexture.dispose();
+      floorTexture = nextFloorTex;
+
+      const nextDeckTex = createPlinthDeckTexture(palette, maxAnisotropy);
+      plinthDeckMat.map = nextDeckTex;
+      plinthDeckMat.needsUpdate = true;
+      sharedDeckTexture.dispose();
+      sharedDeckTexture = nextDeckTex;
+
+      ringMat.color.set(palette.originRing);
+      selectHighlightMat.color.set(palette.selectHighlight);
+      hoverHighlightMat.color.set(palette.hoverHighlight);
+
+      foundationMat.color.set(palette.foundation);
+      plinthSlabMat.color.set(palette.plinthSlab);
+      trimDefaultMat.color.set(palette.trimDefault);
+      trimActiveMat.color.set(palette.trimActive);
+      trimActiveMat.emissive.set(palette.trimActiveEmissive);
+      trimBookmarkedMat.color.set(palette.trimBookmarked);
+      trimBookmarkedMat.emissive.set(palette.trimBookmarkedEmissive);
+      bridgeBeamMat.color.set(palette.bridgeBeam);
+      bridgeRailMat.color.set(palette.bridgeRail);
+      bridgePierMat.color.set(palette.bridgePier);
+      capMat.color.set(palette.cap);
+      beaconMastMat.color.set(palette.beaconMast);
+      beaconCollarMat.color.set(palette.beaconCollar);
+      beaconFlagMat.color.set(palette.beaconFlag);
+      beaconFlagMat.emissive.set(palette.beaconFlagEmissive);
+
+      // Refresh all directory nameplate textures for the new theme palette
+      for (const signEntry of dirSignMeshes.values()) {
+        const mat = signEntry.mesh.material as THREE.MeshStandardMaterial;
+        if (mat.map) mat.map.dispose();
+        const itemLabel = `${signEntry.dir.node.files.length} files · ${formatBytes(signEntry.dir.node.totalSize)}`;
+        mat.map = createNameplateTexture(
+          signEntry.dir.node.name,
+          itemLabel,
+          signEntry.highlighted,
+          signEntry.bookmarked,
+          palette,
+          maxAnisotropy
+        );
+        mat.needsUpdate = true;
+      }
+
+      updateVisualStates();
+    }
+
     engineRef.current = {
       rebuildScene,
       rebuildBookmarks,
       updateVisualStates,
+      applyTheme,
       flyToDirectory,
       flyToOverview,
       requestRender,
@@ -1493,6 +1590,11 @@ export function FileSystemViewport({
     engineRef.current?.updateVisualStates();
   }, [selectedNodeId, focusedDirId, activeCategory, bookmarkedOnly]);
 
+  // Apply live 3D scene theme updates without rebuilding geometry or WebGL context
+  useEffect(() => {
+    engineRef.current?.applyTheme(theme);
+  }, [theme]);
+
   // Smoothly fly camera when focusedDirId changes
   useEffect(() => {
     if (!layout || !focusedDirId) return;
@@ -1532,16 +1634,16 @@ export function FileSystemViewport({
       {/* Crisp floating hover tooltip (solid surface, zero backdrop-filter over WebGL) */}
       {tooltip && (
         <div
-          className="pointer-events-none fixed z-30 max-w-xs rounded-lg border border-[#D4DCE7] bg-white px-3 py-2 shadow-sm"
+          className="pointer-events-none fixed z-30 max-w-xs rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] px-3 py-2 shadow-sm"
           style={{
             left: Math.min(tooltip.x + 14, window.innerWidth - 260),
             top: Math.max(tooltip.y - 52, 68),
           }}
         >
-          <div className="truncate text-xs font-semibold text-[#0F172A]">
+          <div className="truncate text-xs font-semibold text-[var(--ui-text)]">
             {tooltip.name}
           </div>
-          <div className="truncate font-mono text-[11px] text-[#5A6475] tabular-nums">
+          <div className="truncate font-mono text-[11px] text-[var(--ui-text-muted)] tabular-nums">
             {tooltip.subtitle}
           </div>
         </div>
@@ -1549,18 +1651,21 @@ export function FileSystemViewport({
 
       {/* WebGL context loss graceful fallback */}
       {contextLost && (
-        <div className="absolute inset-0 z-40 flex items-center justify-center bg-[#F3F5F8]/95 p-6">
-          <div className="max-w-md rounded-xl border border-[#D4DCE7] bg-white p-6 text-center shadow-sm">
-            <h2 className="text-base font-semibold text-[#0F172A]">
+        <div
+          className="absolute inset-0 z-40 flex items-center justify-center p-6"
+          style={{ backgroundColor: "var(--ui-canvas-overlay)" }}
+        >
+          <div className="max-w-md rounded-xl border border-[var(--ui-border)] bg-[var(--ui-surface)] p-6 text-center shadow-sm">
+            <h2 className="text-base font-semibold text-[var(--ui-text)]">
               3D Graphics Context Paused
             </h2>
-            <p className="mt-2 text-sm text-[#5A6475]">
+            <p className="mt-2 text-sm text-[var(--ui-text-muted)]">
               Your browser temporarily released the WebGL context. Reload or click below to restore the 3D viewport.
             </p>
             <button
               type="button"
               onClick={() => window.location.reload()}
-              className="mt-4 rounded-lg bg-[#2563EB] px-4 py-2 text-xs font-medium text-white hover:bg-[#1D4ED8] transition-colors"
+              className="mt-4 rounded-lg bg-[var(--ui-accent)] px-4 py-2 text-xs font-medium text-[var(--ui-accent-fg)] hover:bg-[var(--ui-accent-hover)] transition-colors"
             >
               Restore Viewport
             </button>

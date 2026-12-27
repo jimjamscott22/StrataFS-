@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { BlueprintStudioModal } from "./components/BlueprintStudioModal";
 import { FileSystemViewport } from "./components/FileSystemViewport";
+import { ThemeSwitcher } from "./components/ThemeSwitcher";
 import {
   buildFileTree,
   CATEGORY_META,
@@ -24,6 +25,14 @@ import {
   type RawFileEntry,
 } from "./lib/fsParser";
 import { computeSceneLayout } from "./lib/spatialLayout";
+import {
+  APP_THEMES,
+  applyThemeToDocument,
+  getInitialThemeId,
+  isValidThemeId,
+  THEME_STORAGE_KEY,
+  type ThemeId,
+} from "./lib/themes";
 import type {
   CameraPreset,
   FileCategory,
@@ -42,6 +51,8 @@ export default function App() {
   const folderInputRef = useRef<HTMLInputElement | null>(null);
 
   // Persistent lightweight UI preferences
+  const [themeId, setThemeId] = useState<ThemeId>(getInitialThemeId);
+  const activeTheme = APP_THEMES[themeId];
   const [heightScale, setHeightScale] = useState<HeightScaleMode>(() => {
     const saved = localStorage.getItem(PREF_SCALE_KEY);
     return saved === "linear" ? "linear" : "log";
@@ -84,6 +95,25 @@ export default function App() {
   // Inspector & Layered Blueprint Studio modal state
   const [studioOpen, setStudioOpen] = useState(false);
   const [studioTab, setStudioTab] = useState<"inspect" | "blueprint">("blueprint");
+
+  useEffect(() => {
+    applyThemeToDocument(themeId);
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, themeId);
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [themeId]);
+
+  useEffect(() => {
+    const handleStorage = (e: StorageEvent) => {
+      if (e.key === THEME_STORAGE_KEY && isValidThemeId(e.newValue)) {
+        setThemeId(e.newValue);
+      }
+    };
+    window.addEventListener("storage", handleStorage);
+    return () => window.removeEventListener("storage", handleStorage);
+  }, []);
 
   useEffect(() => {
     localStorage.setItem(PREF_SCALE_KEY, heightScale);
@@ -357,7 +387,7 @@ export default function App() {
 
   return (
     <div
-      className="relative flex h-full w-full flex-col overflow-hidden bg-[#F3F5F8] text-[#111827]"
+      className="relative flex h-full w-full flex-col overflow-hidden bg-[var(--ui-canvas)] text-[var(--ui-text)]"
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
@@ -373,13 +403,13 @@ export default function App() {
       />
 
       {/* Top Bar Contract: 1-row, 3 zones separated by gap-8, solid surface (no backdrop-filter over WebGL) */}
-      <header className="z-20 flex h-14 shrink-0 items-center justify-between gap-8 border-b border-[#DDE2EA] bg-white px-6">
+      <header className="z-20 flex h-14 shrink-0 items-center justify-between gap-8 border-b border-[var(--ui-border-subtle)] bg-[var(--ui-surface)] px-6">
         {/* Zone 1: Brand wordmark + Home button */}
         <div className="flex items-center gap-3 shrink-0">
-          <span className="font-[family-name:var(--font-display)] text-base font-bold tracking-tight text-[#0F172A] whitespace-nowrap">
+          <span className="font-[family-name:var(--font-display)] text-base font-bold tracking-tight text-[var(--ui-text)] whitespace-nowrap">
             StrataFS
           </span>
-          <span className="h-4 w-px bg-[#DDE2EA]" aria-hidden="true" />
+          <span className="h-4 w-px bg-[var(--ui-border-subtle)]" aria-hidden="true" />
           <button
             type="button"
             onClick={handleGoHome}
@@ -390,8 +420,8 @@ export default function App() {
             }
             className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors ${
               tree
-                ? "border-[#CBD5E1] bg-white text-[#0F172A] hover:border-[#94A3B8] hover:bg-[#F8FAFC]"
-                : "border-[#E2E8F0] bg-[#F8FAFC] text-[#64748B] hover:bg-white hover:text-[#0F172A]"
+                ? "border-[var(--ui-border-strong)] bg-[var(--ui-surface)] text-[var(--ui-text)] hover:border-[var(--ui-text-faint)] hover:bg-[var(--ui-surface-subtle)]"
+                : "border-[var(--ui-border-subtle)] bg-[var(--ui-surface-subtle)] text-[var(--ui-text-subtle)] hover:bg-[var(--ui-surface)] hover:text-[var(--ui-text)]"
             }`}
           >
             <Home className="h-3.5 w-3.5" />
@@ -411,7 +441,7 @@ export default function App() {
                 return (
                   <span key={dir.id} className="flex min-w-0 items-center gap-1.5">
                     {index > 0 && (
-                      <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[#94A3B8]" />
+                      <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[var(--ui-text-faint)]" />
                     )}
                     <button
                       type="button"
@@ -421,8 +451,8 @@ export default function App() {
                       }}
                       className={`max-w-[180px] truncate whitespace-nowrap transition-colors ${
                         isLast
-                          ? "font-medium text-[#0F172A]"
-                          : "text-[#5A6475] hover:text-[#2563EB] hover:underline"
+                          ? "font-medium text-[var(--ui-text)]"
+                          : "text-[var(--ui-text-muted)] hover:text-[var(--ui-accent)] hover:underline"
                       }`}
                     >
                       {dir.name}
@@ -430,23 +460,24 @@ export default function App() {
                   </span>
                 );
               })}
-              <span className="ml-3 shrink-0 font-mono text-xs text-[#64748B] tabular-nums">
+              <span className="ml-3 shrink-0 font-mono text-xs text-[var(--ui-text-subtle)] tabular-nums">
                 {tree.totalDirectories} folders · {tree.totalFiles} files · {formatBytes(tree.totalSize)}
               </span>
             </>
           ) : (
-            <span className="truncate text-xs text-[#5A6475]">
+            <span className="truncate text-xs text-[var(--ui-text-muted)]">
               Architectural 3D Local File System Navigator
             </span>
           )}
         </nav>
 
-        {/* Zone 3: 1 Primary CTA */}
-        <div className="shrink-0">
+        {/* Zone 3: Theme Switcher + Primary CTA */}
+        <div className="flex items-center gap-2.5 shrink-0">
+          <ThemeSwitcher themeId={themeId} onSelectTheme={setThemeId} />
           <button
             type="button"
             onClick={triggerFolderPicker}
-            className="inline-flex items-center gap-2 rounded-lg bg-[#2563EB] px-4 py-2 text-xs font-medium text-white whitespace-nowrap shrink-0 hover:bg-[#1D4ED8] transition-colors"
+            className="inline-flex items-center gap-2 rounded-lg bg-[var(--ui-accent)] px-4 py-2 text-xs font-medium text-[var(--ui-accent-fg)] whitespace-nowrap shrink-0 hover:bg-[var(--ui-accent-hover)] transition-colors"
           >
             <FolderOpen className="h-3.5 w-3.5" />
             {tree ? "Open Another Folder" : "Open Folder"}
@@ -458,6 +489,7 @@ export default function App() {
       <main className="relative min-h-0 flex-1 overflow-hidden">
         <FileSystemViewport
           layout={layout}
+          theme={activeTheme}
           selectedNodeId={selectedNodeId}
           focusedDirId={focusedDirId}
           activeCategory={activeCategory}
@@ -471,19 +503,19 @@ export default function App() {
         {/* Empty Studio Arrival Prompt (Local Folders Only — zero mock data) */}
         {!tree && !loadingFolder && (
           <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center p-6">
-            <div className="pointer-events-auto w-full max-w-lg rounded-xl border border-[#D4DCE7] bg-white p-8 shadow-sm">
-              <p className="text-xs font-medium text-[#2563EB]">
+            <div className="pointer-events-auto w-full max-w-lg rounded-xl border border-[var(--ui-border)] bg-[var(--ui-surface)] p-8 shadow-sm">
+              <p className="text-xs font-medium text-[var(--ui-accent)]">
                 Local Spatial Explorer
               </p>
-              <h1 className="mt-2 text-2xl font-semibold tracking-tight text-[#0F172A]">
+              <h1 className="mt-2 text-2xl font-semibold tracking-tight text-[var(--ui-text)]">
                 Walk through your local folders in 3D architecture
               </h1>
-              <p className="mt-3 text-sm leading-relaxed text-[#5A6475]">
+              <p className="mt-3 text-sm leading-relaxed text-[var(--ui-text-muted)]">
                 Select any directory on your computer or drop it onto this canvas. Directories rise as beveled plinths linked by skybridges, files scale by byte size, and every node can generate an editable layered SVG blueprint.
               </p>
 
               {loadError && (
-                <div className="mt-4 rounded-lg border border-[#FECACA] bg-[#FEF2F2] px-3.5 py-2.5 text-xs text-[#991B1B]">
+                <div className="mt-4 rounded-lg border border-[var(--ui-error-border)] bg-[var(--ui-error-bg)] px-3.5 py-2.5 text-xs text-[var(--ui-error-text)]">
                   {loadError}
                 </div>
               )}
@@ -492,23 +524,23 @@ export default function App() {
                 <button
                   type="button"
                   onClick={triggerFolderPicker}
-                  className="inline-flex items-center gap-2 rounded-lg bg-[#2563EB] px-5 py-2.5 text-sm font-medium text-white hover:bg-[#1D4ED8] transition-colors"
+                  className="inline-flex items-center gap-2 rounded-lg bg-[var(--ui-accent)] px-5 py-2.5 text-sm font-medium text-[var(--ui-accent-fg)] hover:bg-[var(--ui-accent-hover)] transition-colors"
                 >
                   <FolderOpen className="h-4 w-4" />
                   Choose Local Folder
                 </button>
-                <span className="text-xs text-[#64748B]">
+                <span className="text-xs text-[var(--ui-text-subtle)]">
                   or drag &amp; drop a folder anywhere
                 </span>
               </div>
 
-              <div className="mt-6 flex items-center justify-between border-t border-[#EEF2F6] pt-4 text-xs text-[#5A6475]">
+              <div className="mt-6 flex items-center justify-between border-t border-[var(--ui-border-divider)] pt-4 text-xs text-[var(--ui-text-muted)]">
                 <label className="inline-flex cursor-pointer items-center gap-2">
                   <input
                     type="checkbox"
                     checked={ignoreBuildDirs}
                     onChange={(e) => setIgnoreBuildDirs(e.target.checked)}
-                    className="h-3.5 w-3.5 rounded border-[#CBD5E1] accent-[#2563EB]"
+                    className="h-3.5 w-3.5 rounded border-[var(--ui-border-strong)] accent-[var(--ui-accent)]"
                   />
                   <span>Skip node_modules &amp; .git</span>
                 </label>
@@ -520,10 +552,13 @@ export default function App() {
 
         {/* Loading Overlay while ingesting large folders */}
         {loadingFolder && (
-          <div className="absolute inset-0 z-30 flex items-center justify-center bg-[#F3F5F8]/85">
-            <div className="flex items-center gap-3 rounded-xl border border-[#D4DCE7] bg-white px-6 py-4 shadow-sm">
-              <Loader2 className="h-4 w-4 animate-spin text-[#2563EB]" />
-              <span className="text-sm font-medium text-[#0F172A]">
+          <div
+            className="absolute inset-0 z-30 flex items-center justify-center"
+            style={{ backgroundColor: "var(--ui-canvas-overlay)" }}
+          >
+            <div className="flex items-center gap-3 rounded-xl border border-[var(--ui-border)] bg-[var(--ui-surface)] px-6 py-4 shadow-sm">
+              <Loader2 className="h-4 w-4 animate-spin text-[var(--ui-accent)]" />
+              <span className="text-sm font-medium text-[var(--ui-text)]">
                 Mapping local directory architecture…
               </span>
             </div>
@@ -532,13 +567,16 @@ export default function App() {
 
         {/* Drag-and-Drop Overlay */}
         {isDragOver && (
-          <div className="pointer-events-none absolute inset-4 z-40 flex items-center justify-center rounded-2xl border-2 border-dashed border-[#2563EB] bg-white/90">
+          <div
+            className="pointer-events-none absolute inset-4 z-40 flex items-center justify-center rounded-2xl border-2 border-dashed border-[var(--ui-accent)]"
+            style={{ backgroundColor: "var(--ui-canvas-overlay)" }}
+          >
             <div className="text-center">
-              <Upload className="mx-auto h-8 w-8 text-[#2563EB]" />
-              <p className="mt-2 text-base font-semibold text-[#0F172A]">
+              <Upload className="mx-auto h-8 w-8 text-[var(--ui-accent)]" />
+              <p className="mt-2 text-base font-semibold text-[var(--ui-text)]">
                 Drop local folder to render in 3D
               </p>
-              <p className="mt-1 text-xs text-[#5A6475]">
+              <p className="mt-1 text-xs text-[var(--ui-text-muted)]">
                 Your directory hierarchy is parsed privately in the browser.
               </p>
             </div>
@@ -548,15 +586,15 @@ export default function App() {
         {/* Calm empty-filter banner when Bookmarked Only is active with 0 bookmarks */}
         {tree && bookmarkedOnly && bookmarkedIds.size === 0 && (
           <div className="pointer-events-none absolute inset-x-0 top-6 z-20 flex justify-center px-4">
-            <div className="pointer-events-auto flex items-center gap-3 rounded-lg border border-[#FCD34D] bg-[#FFFBEB] px-4 py-2.5 text-xs text-[#92400E] shadow-xs">
-              <Bookmark className="h-3.5 w-3.5 shrink-0 text-[#D97706]" />
+            <div className="pointer-events-auto flex items-center gap-3 rounded-lg border border-[var(--ui-bookmark-banner-border)] bg-[var(--ui-bookmark-bg)] px-4 py-2.5 text-xs text-[var(--ui-bookmark-banner-text)] shadow-xs">
+              <Bookmark className="h-3.5 w-3.5 shrink-0 text-[var(--ui-bookmark-icon-stroke)]" />
               <span>
                 No bookmarked nodes in this folder yet. Select any directory or file and click Bookmark (B).
               </span>
               <button
                 type="button"
                 onClick={() => setBookmarkedOnly(false)}
-                className="shrink-0 font-medium text-[#B45309] underline hover:text-[#78350F]"
+                className="shrink-0 font-medium text-[var(--ui-bookmark-text)] underline hover:opacity-80"
               >
                 Show All
               </button>
@@ -578,7 +616,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => setDockCollapsed((c) => !c)}
-              className="pointer-events-auto inline-flex items-center gap-1.5 rounded-t-lg border border-b-0 border-[#D4DCE7] bg-white px-3.5 py-1.5 text-xs font-medium text-[#475569] hover:text-[#0F172A] transition-colors"
+              className="pointer-events-auto inline-flex items-center gap-1.5 rounded-t-lg border border-b-0 border-[var(--ui-border)] bg-[var(--ui-surface)] px-3.5 py-1.5 text-xs font-medium text-[var(--ui-text-secondary)] hover:text-[var(--ui-text)] transition-colors"
             >
               {dockCollapsed ? (
                 <>
@@ -591,11 +629,11 @@ export default function App() {
                   Hide Controls
                 </>
               )}
-              <span className="ml-1 font-mono text-[10px] text-[#94A3B8]">H</span>
+              <span className="ml-1 font-mono text-[10px] text-[var(--ui-text-faint)]">H</span>
             </button>
 
-            {/* Main Dock Body (solid white surface, crisp border, no backdrop-filter) */}
-            <div className="pointer-events-auto w-full rounded-xl border border-[#D4DCE7] bg-white p-3.5 shadow-sm">
+            {/* Main Dock Body (solid surface, crisp border, no backdrop-filter) */}
+            <div className="pointer-events-auto w-full rounded-xl border border-[var(--ui-border)] bg-[var(--ui-surface)] p-3.5 shadow-sm">
               {/* Row 1: Active Selection Summary + Search + Node Actions */}
               <div className="flex flex-wrap items-center justify-between gap-3">
                 {/* Active selection metadata (unboxed text, zero static pills) */}
@@ -604,21 +642,21 @@ export default function App() {
                     <div className="flex flex-wrap items-center gap-2 text-xs">
                       {bookmarkedIds.has(selectedNode.id) && (
                         <Bookmark
-                          className="h-3.5 w-3.5 shrink-0 fill-[#F59E0B] text-[#D97706]"
+                          className="h-3.5 w-3.5 shrink-0 fill-[var(--ui-bookmark-icon-fill)] text-[var(--ui-bookmark-icon-stroke)]"
                           aria-label="Bookmarked"
                         />
                       )}
-                      <span className="max-w-[200px] truncate font-semibold text-[#0F172A]">
+                      <span className="max-w-[200px] truncate font-semibold text-[var(--ui-text)]">
                         {selectedNode.name}
                       </span>
-                      <span className="text-[#94A3B8]" aria-hidden="true">·</span>
-                      <span className="text-[#5A6475]">
+                      <span className="text-[var(--ui-text-faint)]" aria-hidden="true">·</span>
+                      <span className="text-[var(--ui-text-muted)]">
                         {selectedNode.kind === "directory"
                           ? `${selectedNode.files.length} direct files · ${selectedNode.directories.length} folders`
                           : CATEGORY_META[selectedNode.category].label}
                       </span>
-                      <span className="text-[#94A3B8]" aria-hidden="true">·</span>
-                      <span className="font-mono text-[#0F172A] tabular-nums">
+                      <span className="text-[var(--ui-text-faint)]" aria-hidden="true">·</span>
+                      <span className="font-mono text-[var(--ui-text)] tabular-nums">
                         {formatBytes(
                           selectedNode.kind === "directory"
                             ? selectedNode.totalSize
@@ -627,7 +665,7 @@ export default function App() {
                       </span>
                     </div>
                   ) : (
-                    <span className="text-xs text-[#5A6475]">
+                    <span className="text-xs text-[var(--ui-text-muted)]">
                       Click any plinth or file monolith to inspect · Double-click to fly
                     </span>
                   )}
@@ -635,7 +673,7 @@ export default function App() {
 
                 {/* Search Input with upward match list */}
                 <div className="relative w-48 shrink-0 sm:w-56">
-                  <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[#94A3B8]" />
+                  <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[var(--ui-text-faint)]" />
                   <input
                     type="text"
                     value={searchQuery}
@@ -643,23 +681,23 @@ export default function App() {
                     placeholder={
                       bookmarkedOnly ? "Find bookmarked node…" : "Find file or folder…"
                     }
-                    className="w-full rounded-lg border border-[#D4DCE7] bg-[#F8FAFC] py-1.5 pr-7 pl-8 text-xs text-[#0F172A] placeholder:text-[#94A3B8] focus:border-[#2563EB] focus:bg-white focus:outline-none"
+                    className="w-full rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface-subtle)] py-1.5 pr-7 pl-8 text-xs text-[var(--ui-text)] placeholder:text-[var(--ui-text-faint)] focus:border-[var(--ui-accent)] focus:bg-[var(--ui-surface)] focus:outline-none"
                   />
                   {searchQuery && (
                     <button
                       type="button"
                       aria-label="Clear search"
                       onClick={() => setSearchQuery("")}
-                      className="absolute top-1/2 right-2 -translate-y-1/2 text-[#94A3B8] hover:text-[#0F172A]"
+                      className="absolute top-1/2 right-2 -translate-y-1/2 text-[var(--ui-text-faint)] hover:text-[var(--ui-text)]"
                     >
                       <X className="h-3.5 w-3.5" />
                     </button>
                   )}
 
                   {searchQuery.trim().length > 0 && (
-                    <div className="absolute right-0 bottom-full left-0 mb-2 max-h-64 overflow-y-auto rounded-lg border border-[#D4DCE7] bg-white py-1 shadow-lg">
+                    <div className="absolute right-0 bottom-full left-0 mb-2 max-h-64 overflow-y-auto rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] py-1 shadow-lg">
                       {searchResults.length === 0 ? (
-                        <div className="px-3 py-2 text-xs text-[#64748B]">
+                        <div className="px-3 py-2 text-xs text-[var(--ui-text-subtle)]">
                           {bookmarkedOnly
                             ? "No matching bookmarked nodes"
                             : "No matching files or folders"}
@@ -670,17 +708,17 @@ export default function App() {
                             key={match.id}
                             type="button"
                             onClick={() => handleSelectSearchNode(match)}
-                            className="flex w-full items-center justify-between gap-2 px-3 py-1.5 text-left text-xs hover:bg-[#F1F5F9]"
+                            className="flex w-full items-center justify-between gap-2 px-3 py-1.5 text-left text-xs hover:bg-[var(--ui-surface-hover)]"
                           >
-                            <span className="flex min-w-0 items-center gap-1.5 truncate font-medium text-[#0F172A]">
+                            <span className="flex min-w-0 items-center gap-1.5 truncate font-medium text-[var(--ui-text)]">
                               {bookmarkedIds.has(match.id) && (
-                                <Bookmark className="h-3 w-3 shrink-0 fill-[#F59E0B] text-[#D97706]" />
+                                <Bookmark className="h-3 w-3 shrink-0 fill-[var(--ui-bookmark-icon-fill)] text-[var(--ui-bookmark-icon-stroke)]" />
                               )}
                               <span className="truncate">
                                 {match.kind === "directory" ? `${match.name}/` : match.name}
                               </span>
                             </span>
-                            <span className="shrink-0 font-mono text-[10px] text-[#64748B] tabular-nums">
+                            <span className="shrink-0 font-mono text-[10px] text-[var(--ui-text-subtle)] tabular-nums">
                               {formatBytes(
                                 match.kind === "directory" ? match.totalSize : match.size
                               )}
@@ -702,15 +740,15 @@ export default function App() {
                       title="Toggle bookmark (B)"
                       className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors ${
                         bookmarkedIds.has(selectedNode.id)
-                          ? "border-[#F59E0B] bg-[#FFFBEB] text-[#B45309] hover:bg-[#FEF3C7]"
-                          : "border-[#CBD5E1] bg-white text-[#0F172A] hover:bg-[#F8FAFC]"
+                          ? "border-[var(--ui-bookmark-border)] bg-[var(--ui-bookmark-bg)] text-[var(--ui-bookmark-text)] hover:bg-[var(--ui-bookmark-hover)]"
+                          : "border-[var(--ui-border-strong)] bg-[var(--ui-surface)] text-[var(--ui-text)] hover:bg-[var(--ui-surface-subtle)]"
                       }`}
                     >
                       <Bookmark
                         className={`h-3.5 w-3.5 ${
                           bookmarkedIds.has(selectedNode.id)
-                            ? "fill-[#F59E0B] text-[#D97706]"
-                            : "text-[#64748B]"
+                            ? "fill-[var(--ui-bookmark-icon-fill)] text-[var(--ui-bookmark-icon-stroke)]"
+                            : "text-[var(--ui-text-subtle)]"
                         }`}
                       />
                       {bookmarkedIds.has(selectedNode.id) ? "Bookmarked" : "Bookmark"}
@@ -721,7 +759,7 @@ export default function App() {
                         setStudioTab("inspect");
                         setStudioOpen(true);
                       }}
-                      className="rounded-lg border border-[#CBD5E1] bg-white px-3 py-1.5 text-xs font-medium text-[#0F172A] whitespace-nowrap hover:bg-[#F8FAFC] transition-colors"
+                      className="rounded-lg border border-[var(--ui-border-strong)] bg-[var(--ui-surface)] px-3 py-1.5 text-xs font-medium text-[var(--ui-text)] whitespace-nowrap hover:bg-[var(--ui-surface-subtle)] transition-colors"
                     >
                       Inspect
                     </button>
@@ -731,7 +769,7 @@ export default function App() {
                         setStudioTab("blueprint");
                         setStudioOpen(true);
                       }}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#2563EB] px-3 py-1.5 text-xs font-medium text-white whitespace-nowrap hover:bg-[#1D4ED8] transition-colors"
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--ui-accent)] px-3 py-1.5 text-xs font-medium text-[var(--ui-accent-fg)] whitespace-nowrap hover:bg-[var(--ui-accent-hover)] transition-colors"
                     >
                       <Layers className="h-3.5 w-3.5" />
                       Layered Blueprint
@@ -741,12 +779,12 @@ export default function App() {
               </div>
 
               {/* Divider */}
-              <div className="my-2.5 h-px bg-[#EEF2F6]" />
+              <div className="my-2.5 h-px bg-[var(--ui-border-divider)]" />
 
               {/* Row 2: Camera Presets | Height Scale | Bookmarked Only Toggle | File Category Filters */}
               <div className="flex flex-wrap items-center justify-between gap-2">
                 {/* Camera View Controls */}
-                <div className="flex items-center gap-1 rounded-lg bg-[#F1F5F9] p-1">
+                <div className="flex items-center gap-1 rounded-lg bg-[var(--ui-surface-muted)] p-1">
                   {(
                     [
                       { id: "overview", label: "Overview" },
@@ -758,7 +796,7 @@ export default function App() {
                       key={cam.id}
                       type="button"
                       onClick={() => issueCameraPreset(cam.id)}
-                      className="rounded-md px-2.5 py-1 text-xs font-medium text-[#475569] whitespace-nowrap hover:bg-white hover:text-[#0F172A] transition-colors"
+                      className="rounded-md px-2.5 py-1 text-xs font-medium text-[var(--ui-text-secondary)] whitespace-nowrap hover:bg-[var(--ui-surface)] hover:text-[var(--ui-text)] transition-colors"
                     >
                       {cam.label}
                     </button>
@@ -766,14 +804,14 @@ export default function App() {
                 </div>
 
                 {/* Height Scale Mode */}
-                <div className="flex items-center gap-1 rounded-lg bg-[#F1F5F9] p-1">
+                <div className="flex items-center gap-1 rounded-lg bg-[var(--ui-surface-muted)] p-1">
                   <button
                     type="button"
                     onClick={() => setHeightScale("log")}
                     className={`rounded-md px-2.5 py-1 text-xs font-medium whitespace-nowrap transition-colors ${
                       heightScale === "log"
-                        ? "bg-white text-[#0F172A] shadow-xs"
-                        : "text-[#5A6475] hover:text-[#0F172A]"
+                        ? "bg-[var(--ui-surface)] text-[var(--ui-text)] shadow-xs"
+                        : "text-[var(--ui-text-muted)] hover:text-[var(--ui-text)]"
                     }`}
                   >
                     Log Scale
@@ -783,8 +821,8 @@ export default function App() {
                     onClick={() => setHeightScale("linear")}
                     className={`rounded-md px-2.5 py-1 text-xs font-medium whitespace-nowrap transition-colors ${
                       heightScale === "linear"
-                        ? "bg-white text-[#0F172A] shadow-xs"
-                        : "text-[#5A6475] hover:text-[#0F172A]"
+                        ? "bg-[var(--ui-surface)] text-[var(--ui-text)] shadow-xs"
+                        : "text-[var(--ui-text-muted)] hover:text-[var(--ui-text)]"
                     }`}
                   >
                     Linear
@@ -798,15 +836,15 @@ export default function App() {
                   aria-pressed={bookmarkedOnly}
                   className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium whitespace-nowrap transition-colors ${
                     bookmarkedOnly
-                      ? "border-[#F59E0B] bg-[#FFFBEB] text-[#B45309] shadow-xs"
-                      : "border-[#E2E8F0] bg-[#F1F5F9] text-[#475569] hover:bg-white hover:text-[#0F172A]"
+                      ? "border-[var(--ui-bookmark-border)] bg-[var(--ui-bookmark-bg)] text-[var(--ui-bookmark-text)] shadow-xs"
+                      : "border-[var(--ui-border-subtle)] bg-[var(--ui-surface-muted)] text-[var(--ui-text-secondary)] hover:bg-[var(--ui-surface)] hover:text-[var(--ui-text)]"
                   }`}
                 >
                   <Bookmark
                     className={`h-3.5 w-3.5 ${
                       bookmarkedOnly || bookmarkedIds.size > 0
-                        ? "fill-[#F59E0B] text-[#D97706]"
-                        : "text-[#64748B]"
+                        ? "fill-[var(--ui-bookmark-icon-fill)] text-[var(--ui-bookmark-icon-stroke)]"
+                        : "text-[var(--ui-text-subtle)]"
                     }`}
                   />
                   <span>Bookmarked Only</span>
@@ -816,14 +854,14 @@ export default function App() {
                 </button>
 
                 {/* File Category Filters (interactive buttons, color swatch paired with explicit text label) */}
-                <div className="flex flex-wrap items-center gap-1 rounded-lg bg-[#F1F5F9] p-1">
+                <div className="flex flex-wrap items-center gap-1 rounded-lg bg-[var(--ui-surface-muted)] p-1">
                   <button
                     type="button"
                     onClick={() => setActiveCategory("all")}
                     className={`rounded-md px-2.5 py-1 text-xs font-medium whitespace-nowrap transition-colors ${
                       activeCategory === "all"
-                        ? "bg-white text-[#0F172A] shadow-xs"
-                        : "text-[#5A6475] hover:text-[#0F172A]"
+                        ? "bg-[var(--ui-surface)] text-[var(--ui-text)] shadow-xs"
+                        : "text-[var(--ui-text-muted)] hover:text-[var(--ui-text)]"
                     }`}
                   >
                     All
@@ -838,8 +876,8 @@ export default function App() {
                         onClick={() => setActiveCategory(catId)}
                         className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium whitespace-nowrap transition-colors ${
                           active
-                            ? "bg-white text-[#0F172A] shadow-xs"
-                            : "text-[#5A6475] hover:text-[#0F172A]"
+                            ? "bg-[var(--ui-surface)] text-[var(--ui-text)] shadow-xs"
+                            : "text-[var(--ui-text-muted)] hover:text-[var(--ui-text)]"
                         }`}
                       >
                         <span

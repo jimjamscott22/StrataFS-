@@ -6,6 +6,282 @@
   --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
 }
 
+/* ============================================================================
+   Semantic Theme Tokens (2 Light: atelier, parchment | 2 Dark: obsidian, blueprint)
+   ============================================================================ */
+
+:root {
+  color-scheme: light dark;
+
+  /* Default Light: Studio Light (atelier) */
+  --ui-canvas: #F3F5F8;
+  --ui-canvas-overlay: rgba(243, 245, 248, 0.88);
+  --ui-surface: #FFFFFF;
+  --ui-surface-subtle: #F8FAFC;
+  --ui-surface-muted: #F1F5F9;
+  --ui-surface-hover: #F1F5F9;
+  --ui-border: #D4DCE7;
+  --ui-border-subtle: #E2E8F0;
+  --ui-border-divider: #EEF2F6;
+  --ui-border-strong: #CBD5E1;
+
+  --ui-text: #0F172A;
+  --ui-text-body: #1E293B;
+  --ui-text-secondary: #475569;
+  --ui-text-muted: #5A6475;
+  --ui-text-subtle: #64748B;
+  --ui-text-faint: #94A3B8;
+
+  --ui-accent: #2563EB;
+  --ui-accent-hover: #1D4ED8;
+  --ui-accent-fg: #FFFFFF;
+  --ui-accent-soft-bg: #EFF6FF;
+  --ui-accent-soft-text: #1D4ED8;
+  --ui-accent-selected-bg: #F8FAFF;
+
+  --ui-contrast-btn-bg: #0F172A;
+  --ui-contrast-btn-hover: #1E293B;
+  --ui-contrast-btn-fg: #FFFFFF;
+
+  --ui-bookmark-bg: #FFFBEB;
+  --ui-bookmark-hover: #FEF3C7;
+  --ui-bookmark-border: #F59E0B;
+  --ui-bookmark-text: #B45309;
+  --ui-bookmark-banner-border: #FCD34D;
+  --ui-bookmark-banner-text: #92400E;
+  --ui-bookmark-icon-fill: #F59E0B;
+  --ui-bookmark-icon-stroke: #D97706;
+
+  --ui-error-bg: #FEF2F2;
+  --ui-error-border: #FECACA;
+  --ui-error-text: #991B1B;
+
+  --ui-backdrop: rgba(15, 23, 42, 0.42);
+  --ui-selection-bg: rgba(37, 99, 235, 0.16);
+  --ui-selection-text: #1D4ED8;
+  --ui-scrollbar-thumb: #CBD5E1;
+  --ui-scrollbar-thumb-hover: #94A3B8;
+
+  accent-color: var(--ui-accent);
+  scrollbar-color: var(--ui-scrollbar-thumb) transparent;
+}
+
+/* System dark fallback when JS has not yet set data-theme */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    --ui-canvas: #0B1120;
+    --ui-canvas-overlay: rgba(11, 17, 32, 0.88);
+    --ui-surface: #111827;
+    --ui-surface-subtle: #172033;
+    --ui-surface-muted: #1E293B;
+    --ui-surface-hover: #1F2A3E;
+    --ui-border: #26334A;
+    --ui-border-subtle: #1F2B40;
+    --ui-border-divider: #1B2538;
+    --ui-border-strong: #334155;
+
+    --ui-text: #F1F5F9;
+    --ui-text-body: #E2E8F0;
+    --ui-text-secondary: #CBD5E1;
+    --ui-text-muted: #94A3B8;
+    --ui-text-subtle: #94A3B8;
+    --ui-text-faint: #64748B;
+
+    --ui-accent: #3B82F6;
+    --ui-accent-hover: #2563EB;
+    --ui-accent-fg: #FFFFFF;
+    --ui-accent-soft-bg: rgba(59, 130, 246, 0.16);
+    --ui-accent-soft-text: #93C5FD;
+    --ui-accent-selected-bg: rgba(59, 130, 246, 0.12);
+
+    --ui-contrast-btn-bg: #F1F5F9;
+    --ui-contrast-btn-hover: #E2E8F0;
+    --ui-contrast-btn-fg: #0F172A;
+
+    --ui-bookmark-bg: rgba(245, 158, 11, 0.14);
+    --ui-bookmark-hover: rgba(245, 158, 11, 0.22);
+    --ui-bookmark-border: #D97706;
+    --ui-bookmark-text: #FCD34D;
+    --ui-bookmark-banner-border: rgba(245, 158, 11, 0.45);
+    --ui-bookmark-banner-text: #FDE68A;
+    --ui-bookmark-icon-fill: #F59E0B;
+    --ui-bookmark-icon-stroke: #FBBF24;
+
+    --ui-error-bg: rgba(220, 38, 38, 0.14);
+    --ui-error-border: rgba(248, 113, 113, 0.35);
+    --ui-error-text: #FCA5A5;
+
+    --ui-backdrop: rgba(2, 6, 23, 0.68);
+    --ui-selection-bg: rgba(59, 130, 246, 0.32);
+    --ui-selection-text: #DBEAFE;
+    --ui-scrollbar-thumb: #334155;
+    --ui-scrollbar-thumb-hover: #475569;
+  }
+}
+
+:root:has(> head > meta[name="color-scheme"][content="light"]),
+:root[data-theme-mode="light"] {
+  color-scheme: light;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="dark"]),
+:root[data-theme-mode="dark"] {
+  color-scheme: dark;
+}
+
+/* Light Theme 2: Warm Paper (parchment) */
+:root[data-theme="parchment"] {
+  --ui-canvas: #F5F0E6;
+  --ui-canvas-overlay: rgba(245, 240, 230, 0.9);
+  --ui-surface: #FDFBF7;
+  --ui-surface-subtle: #F7F2E8;
+  --ui-surface-muted: #EFE8DA;
+  --ui-surface-hover: #ECE4D4;
+  --ui-border: #D8CEBC;
+  --ui-border-subtle: #E4DCCB;
+  --ui-border-divider: #ECE5D7;
+  --ui-border-strong: #C9BDA8;
+
+  --ui-text: #1F1C18;
+  --ui-text-body: #2C2721;
+  --ui-text-secondary: #4D453B;
+  --ui-text-muted: #5E564B;
+  --ui-text-subtle: #6E6458;
+  --ui-text-faint: #928675;
+
+  --ui-accent: #B84722;
+  --ui-accent-hover: #9A391A;
+  --ui-accent-fg: #FFFFFF;
+  --ui-accent-soft-bg: #FDEEE8;
+  --ui-accent-soft-text: #9A391A;
+  --ui-accent-selected-bg: #FBF4F0;
+
+  --ui-contrast-btn-bg: #1F1C18;
+  --ui-contrast-btn-hover: #353029;
+  --ui-contrast-btn-fg: #FDFBF7;
+
+  --ui-bookmark-bg: #FEF7E6;
+  --ui-bookmark-hover: #FDECC4;
+  --ui-bookmark-border: #D98218;
+  --ui-bookmark-text: #9A5508;
+  --ui-bookmark-banner-border: #EAB354;
+  --ui-bookmark-banner-text: #7C4408;
+  --ui-bookmark-icon-fill: #E59020;
+  --ui-bookmark-icon-stroke: #B86B10;
+
+  --ui-error-bg: #FDF2F0;
+  --ui-error-border: #F5C2BA;
+  --ui-error-text: #99241B;
+
+  --ui-backdrop: rgba(31, 28, 24, 0.44);
+  --ui-selection-bg: rgba(184, 71, 34, 0.16);
+  --ui-selection-text: #8F3416;
+  --ui-scrollbar-thumb: #CEC2AD;
+  --ui-scrollbar-thumb-hover: #A89A82;
+}
+
+/* Dark Theme 1: Midnight Slate (obsidian) */
+:root[data-theme="obsidian"] {
+  --ui-canvas: #0B1120;
+  --ui-canvas-overlay: rgba(11, 17, 32, 0.88);
+  --ui-surface: #111827;
+  --ui-surface-subtle: #172033;
+  --ui-surface-muted: #1E293B;
+  --ui-surface-hover: #1F2A3E;
+  --ui-border: #26334A;
+  --ui-border-subtle: #1F2B40;
+  --ui-border-divider: #1B2538;
+  --ui-border-strong: #334155;
+
+  --ui-text: #F1F5F9;
+  --ui-text-body: #E2E8F0;
+  --ui-text-secondary: #CBD5E1;
+  --ui-text-muted: #94A3B8;
+  --ui-text-subtle: #94A3B8;
+  --ui-text-faint: #64748B;
+
+  --ui-accent: #3B82F6;
+  --ui-accent-hover: #2563EB;
+  --ui-accent-fg: #FFFFFF;
+  --ui-accent-soft-bg: rgba(59, 130, 246, 0.16);
+  --ui-accent-soft-text: #93C5FD;
+  --ui-accent-selected-bg: rgba(59, 130, 246, 0.12);
+
+  --ui-contrast-btn-bg: #F1F5F9;
+  --ui-contrast-btn-hover: #E2E8F0;
+  --ui-contrast-btn-fg: #0F172A;
+
+  --ui-bookmark-bg: rgba(245, 158, 11, 0.14);
+  --ui-bookmark-hover: rgba(245, 158, 11, 0.22);
+  --ui-bookmark-border: #D97706;
+  --ui-bookmark-text: #FCD34D;
+  --ui-bookmark-banner-border: rgba(245, 158, 11, 0.45);
+  --ui-bookmark-banner-text: #FDE68A;
+  --ui-bookmark-icon-fill: #F59E0B;
+  --ui-bookmark-icon-stroke: #FBBF24;
+
+  --ui-error-bg: rgba(220, 38, 38, 0.14);
+  --ui-error-border: rgba(248, 113, 113, 0.35);
+  --ui-error-text: #FCA5A5;
+
+  --ui-backdrop: rgba(2, 6, 23, 0.68);
+  --ui-selection-bg: rgba(59, 130, 246, 0.32);
+  --ui-selection-text: #DBEAFE;
+  --ui-scrollbar-thumb: #334155;
+  --ui-scrollbar-thumb-hover: #475569;
+}
+
+/* Dark Theme 2: Deep Blueprint (blueprint) */
+:root[data-theme="blueprint"] {
+  --ui-canvas: #081428;
+  --ui-canvas-overlay: rgba(8, 20, 40, 0.88);
+  --ui-surface: #0D1E3A;
+  --ui-surface-subtle: #112648;
+  --ui-surface-muted: #152E56;
+  --ui-surface-hover: #1A3766;
+  --ui-border: #204275;
+  --ui-border-subtle: #1A3560;
+  --ui-border-divider: #152C52;
+  --ui-border-strong: #2A5491;
+
+  --ui-text: #EFF6FF;
+  --ui-text-body: #DBEAFE;
+  --ui-text-secondary: #BFDBFE;
+  --ui-text-muted: #93B4D8;
+  --ui-text-subtle: #89ACD4;
+  --ui-text-faint: #5D82AE;
+
+  --ui-accent: #22D3EE;
+  --ui-accent-hover: #06B6D4;
+  --ui-accent-fg: #061529;
+  --ui-accent-soft-bg: rgba(34, 211, 238, 0.14);
+  --ui-accent-soft-text: #67E8F9;
+  --ui-accent-selected-bg: rgba(34, 211, 238, 0.11);
+
+  --ui-contrast-btn-bg: #EFF6FF;
+  --ui-contrast-btn-hover: #DBEAFE;
+  --ui-contrast-btn-fg: #081428;
+
+  --ui-bookmark-bg: rgba(245, 158, 11, 0.16);
+  --ui-bookmark-hover: rgba(245, 158, 11, 0.24);
+  --ui-bookmark-border: #F59E0B;
+  --ui-bookmark-text: #FDE68A;
+  --ui-bookmark-banner-border: rgba(245, 158, 11, 0.5);
+  --ui-bookmark-banner-text: #FEF3C7;
+  --ui-bookmark-icon-fill: #FBBF24;
+  --ui-bookmark-icon-stroke: #F59E0B;
+
+  --ui-error-bg: rgba(239, 68, 68, 0.16);
+  --ui-error-border: rgba(248, 113, 113, 0.4);
+  --ui-error-text: #FECACA;
+
+  --ui-backdrop: rgba(4, 12, 26, 0.72);
+  --ui-selection-bg: rgba(34, 211, 238, 0.28);
+  --ui-selection-text: #ECFEFF;
+  --ui-scrollbar-thumb: #24497D;
+  --ui-scrollbar-thumb-hover: #3463A3;
+}
+
 @layer base {
   html,
   body,
@@ -16,8 +292,13 @@
     padding: 0;
     overflow: hidden;
     font-family: var(--font-sans);
-    background-color: #F3F5F8;
-    color: #111827;
+    background-color: var(--ui-canvas);
+    color: var(--ui-text);
+  }
+
+  ::selection {
+    background-color: var(--ui-selection-bg);
+    color: var(--ui-selection-text);
   }
 
   h1, h2, h3, h4 {
@@ -30,21 +311,23 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Custom subtle scrollbars for inspector and layer panels */
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
+/* Legacy fallback for browsers without standard scrollbar-color */
+@supports not (scrollbar-color: auto) {
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
 
-::-webkit-scrollbar-track {
-  background: transparent;
-}
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
 
-::-webkit-scrollbar-thumb {
-  background: #CBD5E1;
-  border-radius: 3px;
-}
+  ::-webkit-scrollbar-thumb {
+    background: var(--ui-scrollbar-thumb);
+    border-radius: 3px;
+  }
 
-::-webkit-scrollbar-thumb:hover {
-  background: #94A3B8;
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--ui-scrollbar-thumb-hover);
+  }
 }
