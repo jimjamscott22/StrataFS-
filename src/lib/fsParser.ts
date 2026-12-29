@@ -426,7 +426,7 @@ const TEXT_PREVIEW_EXTS = new Set([
   "ts", "tsx", "js", "jsx", "mjs", "cjs", "json", "jsonc", "md", "mdx", "txt",
   "css", "scss", "html", "htm", "xml", "svg", "yaml", "yml", "toml", "ini",
   "env", "sh", "bash", "py", "rs", "go", "java", "c", "h", "cpp", "hpp",
-  "rb", "php", "sql", "csv", "tsv", "gitignore", "license", "dockerfile",
+  "rb", "php", "sql", "csv", "tsv", "license", "dockerfile",
 ]);
 
 const IMAGE_PREVIEW_EXTS = new Set(["png", "jpg", "jpeg", "gif", "webp", "svg", "avif", "bmp"]);
@@ -451,7 +451,12 @@ export async function readLocalFilePreview(node: FileNode): Promise<LocalFilePre
     };
   }
 
-  if (TEXT_PREVIEW_EXTS.has(ext) || node.file.type.startsWith("text/") || ext === "svg") {
+  if (
+    TEXT_PREVIEW_EXTS.has(ext) ||
+    node.name === ".gitignore" || // no extension to match on
+    node.file.type.startsWith("text/") ||
+    ext === "svg"
+  ) {
     const MAX_BYTES = 32_768;
     const slice = node.file.slice(0, MAX_BYTES);
     const text = await slice.text();

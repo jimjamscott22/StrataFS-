@@ -158,3 +158,16 @@ describe("regressions", () => {
     expect(formatBytes(1024 ** 2 - 1)).toBe("1.0 MB");
   });
 });
+
+describe("dotfile previews", () => {
+  const previewOf = (path: string) =>
+    readLocalFilePreview(build([[path, 3]])!.allFiles[0]);
+
+  test(".gitignore is shown as text", async () => {
+    expect((await previewOf("app/.gitignore")).kind).toBe("text");
+  });
+
+  test(".env is not previewed, so its secrets stay out of blueprint requests", async () => {
+    expect((await previewOf("app/.env")).kind).toBe("binary");
+  });
+});
