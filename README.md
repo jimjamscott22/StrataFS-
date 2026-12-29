@@ -71,6 +71,9 @@ npm run dev
 # Type-check with TypeScript
 npm run lint
 
+# Run the unit tests
+npm test
+
 # Production build
 npm run build
 

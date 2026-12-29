@@ -76,9 +76,22 @@ export function normalizeAndIndexSvg(svgElement: SVGSVGElement): {
     topGroups = [wrapper];
   }
 
+  // The editor looks layers and texts up by id, so each one must be unique
+  const reservedIds = new Set(Array.from(svgElement.querySelectorAll("[id]"), (el) => el.id));
+  const claimedIds = new Set<string>();
+  const claimId = (el: Element, prefix: string, n: number): string => {
+    let id = el.getAttribute("id");
+    if (!id || claimedIds.has(id)) {
+      id = `${prefix}-${n}`;
+      while (reservedIds.has(id) || claimedIds.has(id)) id = `${prefix}-${++n}`;
+      el.setAttribute("id", id);
+    }
+    claimedIds.add(id);
+    return id;
+  };
+
   const layers: SvgLayerDescriptor[] = topGroups.map((group, index) => {
-    const existingId = group.getAttribute("id") || `layer-${index + 1}`;
-    group.setAttribute("id", existingId);
+    const existingId = claimId(group, "layer", index + 1);
 
     const rawLabel =
       group.getAttribute("data-layer-label") ||
@@ -108,8 +121,7 @@ export function normalizeAndIndexSvg(svgElement: SVGSVGElement): {
   // Extract all <text> nodes for live editing
   const textEls = Array.from(svgElement.querySelectorAll("text"));
   const texts: SvgTextDescriptor[] = textEls.map((el, idx) => {
-    const textId = el.getAttribute("id") || `svg-text-${idx + 1}`;
-    el.setAttribute("id", textId);
+    const textId = claimId(el, "svg-text", idx + 1);
     const parentGroup = el.closest("g");
     const layerLabel =
       parentGroup?.getAttribute("data-layer-label") ||

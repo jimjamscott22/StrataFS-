@@ -110,7 +110,8 @@ export function formatBytes(bytes: number): string {
   const units = ["B", "KB", "MB", "GB", "TB"];
   let value = bytes;
   let unitIdx = 0;
-  while (value >= 1024 && unitIdx < units.length - 1) {
+  // Compare the rounded value so 1023.9999 KB reads as 1.0 MB, not 1024 KB
+  while (Math.round(value) >= 1024 && unitIdx < units.length - 1) {
     value /= 1024;
     unitIdx++;
   }
@@ -144,14 +145,22 @@ export function buildFileTree(
   let ignoredCount = 0;
   const filtered: Array<{ segments: string[]; file: File }> = [];
 
-  for (const entry of entries) {
-    const cleanPath = entry.relativePath.replace(/^\/+/, "").replace(/\\/g, "/");
-    const segments = cleanPath.split("/").filter(Boolean);
-    if (!segments.length) continue;
+  const parsed = entries
+    .map((entry) => ({
+      segments: entry.relativePath.replace(/\\/g, "/").split("/").filter(Boolean),
+      file: entry.file,
+    }))
+    .filter((item) => item.segments.length > 0);
 
+  // The folder the user opened is never ignored, even if it is named e.g. "venv"
+  const openedSingleFolder = parsed.every(
+    (item) => item.segments.length > 1 && item.segments[0] === parsed[0].segments[0]
+  );
+
+  for (const { segments, file } of parsed) {
     if (
       options.ignoreBuildDirs &&
-      segments.some((seg) => IGNORED_DIRS.has(seg))
+      segments.slice(openedSingleFolder ? 1 : 0).some((seg) => IGNORED_DIRS.has(seg))
     ) {
       ignoredCount++;
       continue;
@@ -162,7 +171,7 @@ export function buildFileTree(
       continue;
     }
 
-    filtered.push({ segments, file: entry.file });
+    filtered.push({ segments, file });
   }
 
   if (!filtered.length) return null;
