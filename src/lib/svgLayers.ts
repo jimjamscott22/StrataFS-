@@ -1,5 +1,5 @@
 import DOMPurify from "dompurify";
-import { CATEGORY_META, formatBytes } from "./fsParser";
+import { CATEGORY_META, directDirCount, directFileCount, formatBytes } from "./fsParser";
 import type {
   DirectoryNode,
   FSNode,
@@ -190,8 +190,8 @@ export function buildLocalArchitecturalBlueprintSvg(node: FSNode): string {
 
     annotationsSvg += `
       <text x="142" y="226" font-family="Plus Jakarta Sans, sans-serif" font-size="20" font-weight="700" fill="#0F172A">${title}</text>
-      <text x="142" y="252" font-family="IBM Plex Mono, monospace" font-size="13" fill="#475569">Direct files: ${dir.files.length} (${formatBytes(dir.directSize)})</text>
-      <text x="142" y="274" font-family="IBM Plex Mono, monospace" font-size="13" fill="#475569">Subdirectories: ${dir.directories.length}</text>
+      <text x="142" y="252" font-family="IBM Plex Mono, monospace" font-size="13" fill="#475569">Direct files: ${directFileCount(dir)} (${formatBytes(dir.directSize)})</text>
+      <text x="142" y="274" font-family="IBM Plex Mono, monospace" font-size="13" fill="#475569">Subdirectories: ${directDirCount(dir)}</text>
       <text x="142" y="324" font-family="IBM Plex Mono, monospace" font-size="12" fill="#2563EB">ROOT PLINTH ELEVATION</text>
     `;
 

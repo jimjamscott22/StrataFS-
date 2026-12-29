@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",
+    "local": "tsx server.ts --local",
     "start": "node server.ts",
     "build": "vite build",
     "preview": "vite preview",

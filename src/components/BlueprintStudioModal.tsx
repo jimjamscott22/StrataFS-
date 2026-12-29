@@ -20,6 +20,8 @@ import {
 } from "lucide-react";
 import {
   CATEGORY_META,
+  directDirCount,
+  directFileCount,
   formatBytes,
   formatDate,
   readLocalFilePreview,
@@ -551,13 +553,13 @@ export function BlueprintStudioModal({
                         <div className="flex items-center justify-between py-2.5">
                           <dt className="text-[var(--ui-text-muted)]">Direct Files</dt>
                           <dd className="font-mono text-xs text-[var(--ui-text)] tabular-nums">
-                            {node.files.length} ({formatBytes(node.directSize)})
+                            {directFileCount(node)} ({formatBytes(node.directSize)})
                           </dd>
                         </div>
                         <div className="flex items-center justify-between py-2.5">
                           <dt className="text-[var(--ui-text-muted)]">Subdirectories</dt>
                           <dd className="font-mono text-xs text-[var(--ui-text)] tabular-nums">
-                            {node.directories.length} direct · {node.totalDirCount} nested
+                            {directDirCount(node)} direct · {node.totalDirCount} nested
                           </dd>
                         </div>
                       </>
@@ -606,7 +608,7 @@ export function BlueprintStudioModal({
                 {node.kind === "directory" ? (
                   <div>
                     <h3 className="text-sm font-semibold text-[var(--ui-text)]">
-                      Direct Contents ({node.directories.length + node.files.length})
+                      Direct Contents ({directDirCount(node) + directFileCount(node)})
                     </h3>
                     <div className="mt-3 max-h-[540px] divide-y divide-[var(--ui-border-divider)] overflow-y-auto rounded-lg border border-[var(--ui-border-subtle)]">
                       {node.directories.map((dir) => (
@@ -644,7 +646,14 @@ export function BlueprintStudioModal({
                           </span>
                         </button>
                       ))}
-                      {node.directories.length === 0 && node.files.length === 0 && (
+                      {node.drive &&
+                        (directDirCount(node) > node.directories.length ||
+                          directFileCount(node) > node.files.length) && (
+                          <div className="px-4 py-3 text-xs text-[var(--ui-text-muted)]">
+                            Showing the largest items. Open this folder in the 3D view to see more.
+                          </div>
+                        )}
+                      {directDirCount(node) + directFileCount(node) === 0 && (
                         <div className="px-4 py-8 text-center text-sm text-[var(--ui-text-muted)]">
                           This directory contains no files.
                         </div>
@@ -688,7 +697,7 @@ export function BlueprintStudioModal({
                       {!previewLoading && preview?.kind === "binary" && (
                         <div className="flex h-64 flex-col items-center justify-center px-6 text-center">
                           <p className="text-sm font-medium text-[var(--ui-text)]">
-                            Binary file preview not available
+                            {node.file ? "Binary file preview not available" : "No preview for scanned drives yet"}
                           </p>
                           <p className="mt-1 text-xs text-[var(--ui-text-muted)]">
                             You can still generate an editable architectural blueprint for this file.

@@ -6,6 +6,12 @@
 
 ## Key Features
 
+- **Whole-Drive Scanning (Local Mode)**
+  - Run `bun run local` and open the private link it prints. Pick a drive, or type any folder path, and StrataFS reads the disk directly, with no upload or browser file picker.
+  - Each view shows one folder with its 12 largest subfolders; the rest are merged into an "N smaller folders" plinth. Nameplates show size and share. Double-click a folder to go in, press `Backspace` to go up.
+  - Explore while the scan is still running. Unreadable items, skipped drives and the 5-million-item limit are reported on screen.
+  - Read-only. Sizes are the space used on disk; symlinks are not followed and hard links count once.
+
 - **100% Local Folder Ingestion (Zero Mock Data)**
   - Open any folder from your machine via the **Open Folder** picker (`webkitdirectory`) or drag and drop a folder directly onto the 3D canvas (`webkitGetAsEntry` recursive directory traversal).
   - Optional toggle to skip heavy build/VCS folders (`node_modules`, `.git`, `.next`, `__pycache__`, etc.).
@@ -42,6 +48,7 @@
 - **Frontend (`src/`)**: React 19 + TypeScript + Tailwind CSS v4 + Three.js (`FileSystemViewport`) + DOMPurify (`BlueprintStudioModal`, `svgLayers.ts`) + client-side folder parser (`fsParser.ts`) and spatial tree layout engine (`spatialLayout.ts`).
 - **Backend (`server.ts`)**: Express + Vite middleware serving the SPA on port `3000` and exposing:
   - `GET /api/health` — Server and Gemini configuration status.
+  - `/api/fs/*` — Drive scanning (`server/fs/`), in local mode only. The scan index lives in memory, so restarting the server means scanning again. Local mode listens on `127.0.0.1` only, rejects foreign `Host` and `Origin` headers, and requires the token from the startup link.
   - `POST /api/blueprint/svg` — Dedicated `v1beta` `@google/genai` client (`imageBetaAi`) invoking `gemini-nano-banana-3` with `task: "svg_layering"` and decoding the returned `image/svg+xml` payload.
 
 ---
@@ -67,6 +74,9 @@ bun install
 
 # Run full-stack Express + Vite dev server on http://localhost:3000
 bun run dev
+
+# Same, plus scanning of this computer's drives (listens on 127.0.0.1 only)
+bun run local
 
 # Type-check with TypeScript
 bun run lint

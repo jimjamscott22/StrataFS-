@@ -131,6 +131,26 @@ export function formatDate(timestamp: number): string {
   }
 }
 
+export function directFileCount(dir: DirectoryNode): number {
+  return dir.drive?.directFileCount ?? dir.files.length;
+}
+
+export function directDirCount(dir: DirectoryNode): number {
+  return dir.drive?.directDirCount ?? dir.directories.length;
+}
+
+export function isFolderGroup(node: FSNode | null | undefined): boolean {
+  return node?.kind === "directory" && node.drive?.isGroup === true;
+}
+
+/** Second line of a plinth's nameplate. */
+export function describePlinth(dir: DirectoryNode): string {
+  if (!dir.drive) return `${dir.files.length} files · ${formatBytes(dir.totalSize)}`;
+  const percent = dir.drive.shareOfView * 100;
+  const share = percent > 0 && percent < 1 ? "<1%" : `${Math.round(percent)}%`;
+  return `${formatBytes(dir.totalSize)} · ${share}`;
+}
+
 export interface RawFileEntry {
   relativePath: string;
   file: File;
