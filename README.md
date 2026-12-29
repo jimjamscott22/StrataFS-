@@ -55,6 +55,25 @@
 
 ---
 
+## Scanning Your Drives
+
+You need [Bun](https://bun.sh) and Node.js 22.18 or later.
+
+1. Run `bun install` once, then `bun run local`.
+2. Open the private link printed in the terminal. The link changes every time the server starts.
+3. Pick a drive, or type the full path of a folder.
+
+StrataFS only ever sees what your own account may read. Anything else is counted as unreadable and skipped.
+
+- **Windows**: folders such as `System Volume Information` are unreadable without administrator rights. Junctions are listed but not followed. Network paths (`\\server\share`) are not supported.
+- **macOS**: to include protected folders such as Mail, give your terminal app **Full Disk Access** in System Settings > Privacy & Security, then restart it. Without it, macOS may ask for permission folder by folder.
+- **Linux**: `/proc`, `/sys`, `/dev` and `/run` are skipped, except for removable drives under `/run/media`.
+- **All systems**: other drives mounted inside the scanned one are skipped and listed on screen. Scan them separately.
+
+A scan stops at 5 million items. An index of 3 million items took about 425 MB of memory in a test.
+
+---
+
 ## Environment Configuration
 
 Copy `.env.example` to `.env` (or configure secrets in AI Studio **Settings > Secrets**):
@@ -86,9 +105,15 @@ bun run lint
 # Run the unit tests
 bun run test
 
+# Start local mode for real and check it by scanning this computer's system drive
+bun run check:local
+
 # Production build
 bun run build
 
-# Start production server
+# Serve the build with the full server (in PowerShell, first set $env:NODE_ENV = "production")
+NODE_ENV=production bun run start
+
+# Preview the built page only, without the server's API
 bun run preview
 ```
