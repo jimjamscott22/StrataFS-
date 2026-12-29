@@ -6,6 +6,7 @@ import type {
   FSNode,
   ParsedFileTree,
 } from "../types/fs";
+import { previewKind, TEXT_PREVIEW_BYTES } from "./previewKind";
 
 export const CATEGORY_META: Record<FileCategory, CategoryMeta> = {
   code: {
@@ -442,17 +443,12 @@ export function getAncestorTrail(
   return trail.reverse();
 }
 
-const TEXT_PREVIEW_EXTS = new Set([
-  "ts", "tsx", "js", "jsx", "mjs", "cjs", "json", "jsonc", "md", "mdx", "txt",
-  "css", "scss", "html", "htm", "xml", "svg", "yaml", "yml", "toml", "ini",
-  "env", "sh", "bash", "py", "rs", "go", "java", "c", "h", "cpp", "hpp",
-  "rb", "php", "sql", "csv", "tsv", "gitignore", "license", "dockerfile",
-]);
-
-const IMAGE_PREVIEW_EXTS = new Set(["png", "jpg", "jpeg", "gif", "webp", "svg", "avif", "bmp"]);
-
 export interface LocalFilePreview {
   kind: "text" | "image" | "binary";
+  /** Why there is nothing to show, for "binary". */
+  message?: string;
+  /** Length of the whole file, when it differs from the node's size on disk. */
+  size?: number;
   textContent?: string;
   truncated?: boolean;
   imageUrl?: string;
@@ -463,27 +459,21 @@ export async function readLocalFilePreview(node: FileNode): Promise<LocalFilePre
     return { kind: "binary" };
   }
 
-  const ext = node.extension.toLowerCase();
-  if (IMAGE_PREVIEW_EXTS.has(ext) && ext !== "svg") {
+  const kind = previewKind(node.name)?.kind;
+  if (kind === "image") {
     return {
       kind: "image",
       imageUrl: URL.createObjectURL(node.file),
     };
   }
 
-  if (
-    TEXT_PREVIEW_EXTS.has(ext) ||
-    node.name === ".gitignore" || // no extension to match on
-    node.file.type.startsWith("text/") ||
-    ext === "svg"
-  ) {
-    const MAX_BYTES = 32_768;
-    const slice = node.file.slice(0, MAX_BYTES);
+  if (kind === "text" || node.file.type.startsWith("text/")) {
+    const slice = node.file.slice(0, TEXT_PREVIEW_BYTES);
     const text = await slice.text();
     return {
       kind: "text",
       textContent: text,
-      truncated: node.file.size > MAX_BYTES,
+      truncated: node.file.size > TEXT_PREVIEW_BYTES,
     };
   }
 

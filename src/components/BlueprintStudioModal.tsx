@@ -24,7 +24,6 @@ import {
   directFileCount,
   formatBytes,
   formatDate,
-  readLocalFilePreview,
   type LocalFilePreview,
 } from "../lib/fsParser";
 import {
@@ -34,6 +33,7 @@ import {
 } from "../lib/svgLayers";
 import type {
   DirectoryNode,
+  FileNode,
   FSNode,
   SvgLayerDescriptor,
   SvgTextDescriptor,
@@ -41,6 +41,8 @@ import type {
 
 interface BlueprintStudioModalProps {
   node: FSNode;
+  /** Reads the start of a file. Must be stable, as a new function reloads the preview. */
+  loadPreview: (node: FileNode) => Promise<LocalFilePreview>;
   initialTab?: "inspect" | "blueprint";
   isBookmarked?: boolean;
   onToggleBookmark?: () => void;
@@ -62,6 +64,7 @@ const SWATCH_PALETTE = [
 
 export function BlueprintStudioModal({
   node,
+  loadPreview,
   initialTab = "blueprint",
   isBookmarked = false,
   onToggleBookmark,
@@ -108,7 +111,7 @@ export function BlueprintStudioModal({
 
     if (node.kind === "file") {
       setPreviewLoading(true);
-      readLocalFilePreview(node)
+      loadPreview(node)
         .then((res) => {
           if (!active) {
             if (res.imageUrl) URL.revokeObjectURL(res.imageUrl);
@@ -132,7 +135,7 @@ export function BlueprintStudioModal({
       active = false;
       if (createdObjectUrl) URL.revokeObjectURL(createdObjectUrl);
     };
-  }, [node]);
+  }, [node, loadPreview]);
 
   const getMountedSvg = useCallback((): SVGSVGElement | null => {
     return svgHostRef.current?.querySelector("svg") ?? null;
@@ -689,7 +692,7 @@ export function BlueprintStudioModal({
                           </pre>
                           {preview.truncated && (
                             <div className="border-t border-[var(--ui-border-subtle)] bg-[var(--ui-surface)] px-4 py-2 text-xs text-[var(--ui-text-muted)]">
-                              Showing first 32 KB of {formatBytes(node.size)}.
+                              Showing first 32 KB of {formatBytes(preview.size ?? node.size)}.
                             </div>
                           )}
                         </div>
@@ -697,7 +700,7 @@ export function BlueprintStudioModal({
                       {!previewLoading && preview?.kind === "binary" && (
                         <div className="flex h-64 flex-col items-center justify-center px-6 text-center">
                           <p className="text-sm font-medium text-[var(--ui-text)]">
-                            {node.file ? "Binary file preview not available" : "No preview for scanned drives yet"}
+                            {preview.message ?? "Binary file preview not available"}
                           </p>
                           <p className="mt-1 text-xs text-[var(--ui-text-muted)]">
                             You can still generate an editable architectural blueprint for this file.

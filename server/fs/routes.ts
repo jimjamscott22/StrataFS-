@@ -1,4 +1,5 @@
 import express, { type Request, type Response, type Router } from "express";
+import { readContent } from "./content.ts";
 import { errnoCode, FsApiError } from "./errors.ts";
 import { createTokenGuard } from "./guard.ts";
 import { largestFiles, resolvePaths, search } from "./queries.ts";
@@ -103,6 +104,21 @@ export function createFsRouter(manager: ScanManager, token: string): Router {
       const { index } = manager.get(req.params.scanId);
       const dirId = nodeIdParam(req.query.node ?? "0");
       res.json({ hits: await largestFiles(index, dirId, closedSignal(res)) });
+    })
+  );
+
+  router.get(
+    "/scans/:scanId/files/:node/content",
+    handle(async (req, res) => {
+      const { index } = manager.get(req.params.scanId);
+      const content = await readContent(index, nodeIdParam(req.params.node));
+      res.setHeader("X-Content-Type-Options", "nosniff");
+      if (content.kind === "image") {
+        res.type(content.mimeType).send(content.bytes);
+        return;
+      }
+      const { text, truncated, size } = content;
+      res.json({ text, truncated, size });
     })
   );
 

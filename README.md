@@ -10,6 +10,7 @@
   - Run `bun run local` and open the private link it prints. Pick a drive, or type any folder path, and StrataFS reads the disk directly, with no upload or browser file picker.
   - Each view shows one folder with its 12 largest subfolders; the rest are merged into an "N smaller folders" plinth. Nameplates show size and share. Double-click a folder to go in, press `Backspace` to go up.
   - Search covers the whole drive, not just the folder in view. **Largest Files** lists the 50 largest files at any depth below the current folder, and **All Bookmarks** jumps to any bookmark on the drive.
+  - Inspect a file to preview its text (first 32 KB) or image (up to 10 MB). Previews are read from disk on request and stay on this computer; only generating an AI blueprint sends a short excerpt of the text.
   - Explore while the scan is still running. Unreadable items, skipped drives and the 5-million-item limit are reported on screen.
   - Read-only. Sizes are the space used on disk; symlinks are not followed and hard links count once.
 

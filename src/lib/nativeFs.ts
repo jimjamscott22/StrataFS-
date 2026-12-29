@@ -1,4 +1,6 @@
-import type { FsHit, ScanRoot, ScanStatus, SearchResponse, ViewResponse } from "../types/fsApi";
+import type { FsHit, ScanRoot, ScanStatus, SearchResponse, TextPreview, ViewResponse } from "../types/fsApi";
+import type { LocalFilePreview } from "./fsParser";
+import { previewKind } from "./previewKind";
 
 const TOKEN_KEY = "stratafs_local_token";
 
@@ -21,7 +23,8 @@ export class NativeFsError extends Error {
   }
 }
 
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+/** Resolves only with a successful response; everything else becomes a NativeFsError. */
+async function send(path: string, init: RequestInit = {}): Promise<Response> {
   let response: Response;
   try {
     response = await fetch(`/api/fs${path}`, {
@@ -32,15 +35,17 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     if (init.signal?.aborted) throw err;
     throw new NativeFsError("OFFLINE", "StrataFS stopped running. Start it again to continue.");
   }
-  if (response.status === 204) return undefined as T;
+  if (response.ok) return response;
   const body = await response.json().catch(() => null);
-  if (!response.ok || body === null) {
-    throw new NativeFsError(
-      body?.code ?? "UNEXPECTED",
-      body?.error ?? "StrataFS gave an unexpected answer. Try again."
-    );
-  }
-  return body as T;
+  throw new NativeFsError(
+    body?.code ?? "UNEXPECTED",
+    body?.error ?? "StrataFS gave an unexpected answer. Try again."
+  );
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await send(path, init);
+  return response.status === 204 ? (undefined as T) : ((await response.json()) as T);
 }
 
 export const nativeFs = {
@@ -64,6 +69,20 @@ export const nativeFs = {
       `/scans/${scanId}/view?node=${node}${include === null ? "" : `&include=${include}`}`,
       { signal }
     ),
+  /** Failures come back as a preview that says why there is nothing to show. */
+  preview: async (scanId: string, fileId: number, name: string): Promise<LocalFilePreview> => {
+    const path = `/scans/${scanId}/files/${fileId}/content`;
+    try {
+      if (previewKind(name)?.kind === "image") {
+        const blob = await (await send(path)).blob();
+        return { kind: "image", imageUrl: URL.createObjectURL(blob) };
+      }
+      const { text, truncated, size } = await request<TextPreview>(path);
+      return { kind: "text", textContent: text, truncated, size };
+    } catch (err) {
+      return { kind: "binary", message: (err as Error).message };
+    }
+  },
   search: (scanId: string, query: string, signal: AbortSignal) =>
     request<SearchResponse>(`/scans/${scanId}/search?q=${encodeURIComponent(query)}`, { signal }),
   largest: async (scanId: string, node: number, signal: AbortSignal) =>

@@ -32,6 +32,7 @@ import {
   formatBytes,
   getAncestorTrail,
   isFolderGroup,
+  readLocalFilePreview,
   type RawFileEntry,
 } from "./lib/fsParser";
 import { nativeFs } from "./lib/nativeFs";
@@ -48,6 +49,7 @@ import {
 import type {
   CameraPreset,
   FileCategory,
+  FileNode,
   FSNode,
   HeightScaleMode,
   ParsedFileTree,
@@ -274,6 +276,17 @@ export default function App() {
     driveScan && driveQuery ? `${driveScan.scanId}:${driveScan.state}:${driveQuery}` : null,
     (signal) => nativeFs.search(driveScan!.scanId, driveQuery, signal),
     200
+  );
+
+  const driveScanId = driveScan?.scanId ?? null;
+  const loadPreview = useCallback(
+    (node: FileNode) => {
+      const fileId = driveScanId && parseNativeNodeId(node.id, driveScanId);
+      return typeof fileId === "number"
+        ? nativeFs.preview(driveScanId!, fileId, node.name)
+        : readLocalFilePreview(node);
+    },
+    [driveScanId]
   );
 
   /** Goes to a file or folder anywhere on the scanned drive. */
@@ -1046,6 +1059,7 @@ export default function App() {
         <BlueprintStudioModal
           key={selectedNode.id}
           node={selectedNode}
+          loadPreview={loadPreview}
           initialTab={studioTab}
           onTabChange={setStudioTab}
           isBookmarked={bookmarkedIds.has(selectedNode.id)}

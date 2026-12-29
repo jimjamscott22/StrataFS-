@@ -86,3 +86,10 @@ export interface SearchResponse {
   /** All matches, including those beyond `hits`. */
   total: number;
 }
+
+export interface TextPreview {
+  text: string;
+  truncated: boolean;
+  /** Length of the whole file, unlike elsewhere, where sizes are space used on disk. */
+  size: number;
+}

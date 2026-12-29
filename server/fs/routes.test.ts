@@ -79,6 +79,10 @@ it("scans, reports status, serves views and goes stale", async () => {
   expect(found.body).toMatchObject({ total: 1, hits: [{ name: "a.txt", parentId: 0 }] });
   expect((await call("GET", `/scans/${scanId}/search`)).body.code).toBe("INVALID_QUERY");
   expect((await call("GET", `/scans/${scanId}/largest`)).body.hits).toHaveLength(1);
+  const file = `/scans/${scanId}/files/${found.body.hits[0].id}/content`;
+  expect((await call("GET", file)).body).toEqual({ text: "hello", truncated: false, size: 5 });
+  expect((await call("GET", file, { "x-stratafs-token": "" })).status).toBe(401);
+  expect((await call("GET", `/scans/${scanId}/files/..%2Fa.txt/content`)).status).toBe(404);
   const paths = [path.join(root, "a.txt"), path.join(root, "b.txt")];
   expect((await call("POST", `/scans/${scanId}/resolve`, own(), { paths })).body.hits).toHaveLength(1);
 
