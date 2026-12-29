@@ -426,7 +426,7 @@ const TEXT_PREVIEW_EXTS = new Set([
   "ts", "tsx", "js", "jsx", "mjs", "cjs", "json", "jsonc", "md", "mdx", "txt",
   "css", "scss", "html", "htm", "xml", "svg", "yaml", "yml", "toml", "ini",
   "env", "sh", "bash", "py", "rs", "go", "java", "c", "h", "cpp", "hpp",
-  "rb", "php", "sql", "csv", "tsv", "license", "dockerfile",
+  "rb", "php", "sql", "csv", "tsv", "gitignore", "license", "dockerfile",
 ]);
 
 const IMAGE_PREVIEW_EXTS = new Set(["png", "jpg", "jpeg", "gif", "webp", "svg", "avif", "bmp"]);

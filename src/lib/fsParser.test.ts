@@ -171,3 +171,8 @@ describe("dotfile previews", () => {
     expect((await previewOf("app/.env")).kind).toBe("binary");
   });
 });
+
+test("files with a .gitignore extension are shown as text", async () => {
+  const tree = build([["app/Node.gitignore", 3]])!;
+  expect((await readLocalFilePreview(tree.allFiles[0])).kind).toBe("text");
+});
