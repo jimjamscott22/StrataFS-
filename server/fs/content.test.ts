@@ -57,7 +57,7 @@ it("refuses what it cannot show", async () => {
   await expect(readContent(s.index, 9999)).rejects.toMatchObject({ code: "NODE_NOT_FOUND" });
 });
 
-it.skipIf(process.platform === "win32")("never follows a link out of the scanned folder", async () => {
+it("never follows a link out of the scanned folder", async () => {
   await writeFile(at("file.txt"), "ok");
   await writeFile(at("dir", "secret.txt"), "ok");
   await symlink(path.join(base, "secret.txt"), at("link.txt"));
@@ -71,7 +71,7 @@ it.skipIf(process.platform === "win32")("never follows a link out of the scanned
 
   // a parent folder is swapped for a link
   await rename(at("dir"), at("old"));
-  await symlink(base, at("dir"));
+  await symlink(base, at("dir"), "junction"); // plain link except on Windows
   await expect(read(s, "secret.txt")).rejects.toMatchObject({ code: "FILE_CHANGED" });
 });
 

@@ -1,5 +1,5 @@
 // Starts local mode on this computer and checks it end to end: lists the drives, scans the
-// system drive (for up to 90 seconds), then finds and previews a file. Prints counts, no names.
+// system drive (for up to 45 seconds), then finds and previews a file. Prints counts, no names.
 // Read-only. Run with `bun run check:local`.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -8,7 +8,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import type { FsHit, ScanRoot, ScanStatus, SearchResponse, TextPreview, ViewResponse } from "../src/types/fsApi.ts";
 
-const SCAN_LIMIT_MS = 90_000;
+const SCAN_LIMIT_MS = 45_000;
 const PORT = Number(process.env.PORT) || 3987;
 const origin = `http://127.0.0.1:${PORT}`;
 const projectDir = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
