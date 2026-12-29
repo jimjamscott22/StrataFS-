@@ -4,6 +4,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { ViewDir } from "../../src/types/fsApi";
 import { parseLinuxMounts } from "./roots";
+import { largestFiles, resolvePaths, search } from "./queries";
 import { ScanIndex } from "./scanIndex";
 import { ScanManager, scanStatus } from "./scanManager";
 import { buildView } from "./views";
@@ -186,6 +187,18 @@ describe("buildView", () => {
     expect(view.path).toBe(path.resolve("/drive/d0/s0"));
   });
 
+  it("shows a requested file that is too small to be listed otherwise", () => {
+    const index = wideIndex();
+    const small = index.name.indexOf("f0");
+    const names = (include?: number) =>
+      buildView(index, 0, scan, include).focus.files.map((f) => f.name);
+    expect(names()).not.toContain("f0");
+    expect(names(small)).toContain("f0");
+    expect(names(small)).toHaveLength(48);
+    // not a file of this folder: ignored
+    expect(names(index.name.indexOf("x"))).toEqual(names());
+  });
+
   it("refuses files and unknown ids", () => {
     const index = wideIndex();
     for (const id of [-1, 15, 999_999]) {
@@ -212,4 +225,70 @@ it.skipIf(process.platform !== "linux")("treats removable drives under /run/medi
   expect(["/run/media", "/run/media/me/USB", "/home"].filter(isVirtualPath)).toEqual([]);
   const system = ["/proc", "/sys/fs", "/dev", "/run", "/run/user/1000", "/run/mediator"];
   expect(system.filter(isVirtualPath)).toEqual(system);
+});
+
+describe("queries", () => {
+  const signal = new AbortController().signal;
+  const root = path.resolve("/drive");
+  function photoIndex(): ScanIndex {
+    const index = new ScanIndex(root);
+    const file = (name: string, size: number) => ({ name, size, mtime: 0, isDir: false });
+    const dir = (name: string) => ({ name, size: 0, mtime: 0, isDir: true });
+    const first = index.appendChildren(0, [dir("Photos"), dir("work"), file("photo-list.txt", 5)]);
+    index.appendChildren(first, [file("a.raw", 900), file("b.raw", 100)]);
+    index.appendChildren(first + 1, [file("my PHOTO.png", 300), file("c.zip", 5000)]);
+    return index;
+  }
+
+  it("searches names at any depth, largest first", async () => {
+    const { hits, total } = await search(photoIndex(), " photo ", signal);
+    expect(hits.map((h) => [h.name, h.kind, h.size])).toEqual([
+      ["Photos", "directory", 1000],
+      ["my PHOTO.png", "file", 300],
+      ["photo-list.txt", "file", 5],
+    ]);
+    expect(hits[1].path).toBe(path.join(root, "work", "my PHOTO.png"));
+    expect(total).toBe(3);
+  });
+
+  it("caps the hits but counts every match", async () => {
+    const index = new ScanIndex(root);
+    index.appendChildren(
+      0,
+      Array.from({ length: 60 }, (_, i) => ({ name: `n${i}`, size: i, mtime: 0, isDir: false }))
+    );
+    const { hits, total } = await search(index, "n", signal);
+    expect([hits.length, hits[0].name, total]).toEqual([24, "n59", 60]);
+  });
+
+  it("rejects empty and oversized queries", async () => {
+    for (const q of ["  ", undefined, "x".repeat(201)]) {
+      await expect(search(photoIndex(), q, signal)).rejects.toMatchObject({ code: "INVALID_QUERY" });
+    }
+  });
+
+  it("finds the largest files below a folder only", async () => {
+    const index = photoIndex();
+    const names = async (id: number) => (await largestFiles(index, id, signal)).map((h) => h.name);
+    expect(await names(0)).toEqual(["c.zip", "a.raw", "my PHOTO.png", "b.raw", "photo-list.txt"]);
+    expect(await names(index.name.indexOf("Photos"))).toEqual(["a.raw", "b.raw"]);
+    await expect(names(index.name.indexOf("a.raw"))).rejects.toMatchObject({ code: "NODE_NOT_FOUND" });
+  });
+
+  it("resolves only paths that are in the scan", () => {
+    const index = photoIndex();
+    const paths = [
+      root,
+      path.join(root, "work", "c.zip"),
+      path.join(root, "gone"),
+      path.join(root, "work", "c.zip", "deeper"),
+      path.resolve("/drive2/work"),
+      path.resolve("/"),
+      "drive/work",
+    ];
+    expect(resolvePaths(index, paths).map((h) => h.path)).toEqual(paths.slice(0, 2));
+    expect(() => resolvePaths(index, "nope")).toThrowError(
+      expect.objectContaining({ code: "INVALID_PATHS" })
+    );
+  });
 });

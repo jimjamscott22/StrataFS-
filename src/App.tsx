@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  BarChart3,
   Bookmark,
   ChevronDown,
   ChevronRight,
@@ -13,10 +14,13 @@ import {
   X,
 } from "lucide-react";
 import { BlueprintStudioModal } from "./components/BlueprintStudioModal";
+import { DrivePanel, type DrivePanelTab } from "./components/DrivePanel";
 import { FileSystemViewport } from "./components/FileSystemViewport";
+import { FsHitRow } from "./components/FsHitRow";
 import { ScanRootPicker } from "./components/ScanRootPicker";
 import { ScanStatusBar } from "./components/ScanStatusBar";
 import { ThemeSwitcher } from "./components/ThemeSwitcher";
+import { useDriveQuery } from "./hooks/useDriveQuery";
 import { useNativeScan } from "./hooks/useNativeScan";
 import {
   buildFileTree,
@@ -30,7 +34,9 @@ import {
   isFolderGroup,
   type RawFileEntry,
 } from "./lib/fsParser";
+import { nativeFs } from "./lib/nativeFs";
 import { computeSceneLayout } from "./lib/spatialLayout";
+import { nativeNodeId, parseNativeNodeId } from "./lib/viewAdapter";
 import {
   APP_THEMES,
   applyThemeToDocument,
@@ -46,6 +52,7 @@ import type {
   HeightScaleMode,
   ParsedFileTree,
 } from "./types/fs";
+import type { FsHit } from "./types/fsApi";
 
 const PREF_SCALE_KEY = "stratafs_height_scale";
 const PREF_IGNORE_KEY = "stratafs_ignore_build_dirs";
@@ -144,7 +151,9 @@ export default function App() {
   }, [rawEntries, ignoreBuildDirs]);
 
   // Local mode: a scan of this machine's disk, loaded around the focused folder
-  const drive = useNativeScan({ focusedDirId, pauseRefresh: studioOpen });
+  const [pinnedFileId, setPinnedFileId] = useState<string | null>(null);
+  const [drivePanel, setDrivePanel] = useState<DrivePanelTab | null>(null);
+  const drive = useNativeScan({ focusedDirId, pinnedFileId, pauseRefresh: studioOpen });
   const { start: startDriveScan, close: closeDriveScan } = drive;
   const tree = drive.viewing ? drive.tree : uploadedTree;
   const loading = loadingFolder || (drive.viewing && !drive.tree);
@@ -257,6 +266,27 @@ export default function App() {
     }
     return matches;
   }, [tree, searchQuery, bookmarkedOnly, bookmarkedIds]);
+
+  // On a scanned drive the view holds few folders, so the server searches all of it
+  const driveScan = drive.viewing ? drive.status : null;
+  const driveQuery = bookmarkedOnly ? "" : searchQuery.trim();
+  const driveSearch = useDriveQuery(
+    driveScan && driveQuery ? `${driveScan.scanId}:${driveScan.state}:${driveQuery}` : null,
+    (signal) => nativeFs.search(driveScan!.scanId, driveQuery, signal),
+    200
+  );
+
+  /** Goes to a file or folder anywhere on the scanned drive. */
+  const openHit = (hit: FsHit) => {
+    if (!driveScan) return;
+    const { scanId } = driveScan;
+    const id = nativeNodeId(scanId, hit.id);
+    const isFile = hit.kind === "file" && hit.parentId !== null;
+    setPinnedFileId(isFile ? id : null);
+    setFocusedDirId(isFile ? nativeNodeId(scanId, hit.parentId!) : id);
+    setSelectedNodeId(id);
+    setSearchQuery("");
+  };
 
   const triggerFolderPicker = useCallback(() => {
     folderInputRef.current?.click();
@@ -537,6 +567,21 @@ export default function App() {
           <ScanStatusBar status={drive.status} onStop={() => void drive.stop()} />
         )}
 
+        {driveScan && tree && drivePanel && (
+          <DrivePanel
+            key={driveScan.scanId}
+            tab={drivePanel}
+            status={driveScan}
+            folder={{
+              id: parseNativeNodeId(tree.root.id, driveScan.scanId) ?? 0,
+              name: tree.root.name,
+            }}
+            bookmarkedPaths={bookmarkedPaths}
+            onOpen={openHit}
+            onClose={() => setDrivePanel(null)}
+          />
+        )}
+
         {/* Empty Studio Arrival Prompt (Local Folders Only — zero mock data) */}
         {!tree && !loading && (
           <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center p-6">
@@ -725,7 +770,9 @@ export default function App() {
                 </div>
 
                 {/* Search Input with upward match list */}
-                <div className="relative w-48 shrink-0 sm:w-56">
+                <div
+                  className={`relative shrink-0 ${driveScan ? "w-64 sm:w-80" : "w-48 sm:w-56"}`}
+                >
                   <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[var(--ui-text-faint)]" />
                   <input
                     type="text"
@@ -735,7 +782,7 @@ export default function App() {
                       bookmarkedOnly
                         ? "Find bookmarked node…"
                         : drive.viewing
-                          ? "Find in this view…"
+                          ? "Find on this drive…"
                           : "Find file or folder…"
                     }
                     className="w-full rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface-subtle)] py-1.5 pr-7 pl-8 text-xs text-[var(--ui-text)] placeholder:text-[var(--ui-text-faint)] focus:border-[var(--ui-accent)] focus:bg-[var(--ui-surface)] focus:outline-none"
@@ -753,7 +800,23 @@ export default function App() {
 
                   {searchQuery.trim().length > 0 && (
                     <div className="absolute right-0 bottom-full left-0 mb-2 max-h-64 overflow-y-auto rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] py-1 shadow-lg">
-                      {searchResults.length === 0 ? (
+                      {driveScan && driveQuery ? (
+                        <>
+                          {driveSearch.data?.hits.map((hit) => (
+                            <FsHitRow key={hit.id} hit={hit} onOpen={openHit} />
+                          ))}
+                          <div className="px-3 py-2 text-[11px] text-[var(--ui-text-subtle)]">
+                            {driveSearch.error ??
+                              (driveSearch.loading || !driveSearch.data
+                                ? "Searching…"
+                                : driveSearch.data.total === 0
+                                  ? "No matching files or folders"
+                                  : driveSearch.data.total > driveSearch.data.hits.length
+                                    ? `Largest ${driveSearch.data.hits.length} of ${driveSearch.data.total.toLocaleString()} matches`
+                                    : `${driveSearch.data.total} ${driveSearch.data.total === 1 ? "match" : "matches"}`)}
+                          </div>
+                        </>
+                      ) : searchResults.length === 0 ? (
                         <div className="px-3 py-2 text-xs text-[var(--ui-text-subtle)]">
                           {bookmarkedOnly
                             ? "No matching bookmarked nodes"
@@ -909,6 +972,32 @@ export default function App() {
                     ({bookmarkedIds.size})
                   </span>
                 </button>
+
+                {driveScan && (
+                  <div className="flex items-center gap-1 rounded-lg bg-[var(--ui-surface-muted)] p-1">
+                    {(
+                      [
+                        { id: "largest", label: "Largest Files", Icon: BarChart3 },
+                        { id: "bookmarks", label: "All Bookmarks", Icon: Bookmark },
+                      ] as const
+                    ).map(({ id, label, Icon }) => (
+                      <button
+                        key={id}
+                        type="button"
+                        aria-pressed={drivePanel === id}
+                        onClick={() => setDrivePanel((open) => (open === id ? null : id))}
+                        className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium whitespace-nowrap transition-colors ${
+                          drivePanel === id
+                            ? "bg-[var(--ui-surface)] text-[var(--ui-text)] shadow-xs"
+                            : "text-[var(--ui-text-muted)] hover:text-[var(--ui-text)]"
+                        }`}
+                      >
+                        <Icon className="h-3.5 w-3.5" />
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                )}
 
                 {/* File Category Filters (interactive buttons, color swatch paired with explicit text label) */}
                 <div className="flex flex-wrap items-center gap-1 rounded-lg bg-[var(--ui-surface-muted)] p-1">

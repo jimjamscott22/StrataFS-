@@ -68,3 +68,21 @@ export interface ViewResponse {
   ancestors: ViewAncestor[];
   focus: ViewDir;
 }
+
+/** One entry found outside the current view, with enough to list it and jump to it. */
+export interface FsHit {
+  id: number;
+  /** The folder holding it, or null for the scan root. */
+  parentId: number | null;
+  kind: "directory" | "file";
+  name: string;
+  path: string;
+  size: number;
+}
+
+export interface SearchResponse {
+  /** Largest matches first. */
+  hits: FsHit[];
+  /** All matches, including those beyond `hits`. */
+  total: number;
+}

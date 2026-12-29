@@ -1,9 +1,22 @@
 import express, { type Request, type Response, type Router } from "express";
 import { errnoCode, FsApiError } from "./errors.ts";
 import { createTokenGuard } from "./guard.ts";
+import { largestFiles, resolvePaths, search } from "./queries.ts";
 import { listRoots } from "./roots.ts";
 import { type ScanManager, scanStatus } from "./scanManager.ts";
 import { buildView } from "./views.ts";
+
+/** A node id from the query string; -1, which no node has, if it is not a number. */
+function nodeIdParam(raw: unknown): number {
+  return typeof raw === "string" && /^\d{1,9}$/.test(raw) ? Number(raw) : -1;
+}
+
+/** Aborts when the browser gives up on the request, e.g. on the next keystroke. */
+function closedSignal(res: Response): AbortSignal {
+  const controller = new AbortController();
+  res.on("close", () => controller.abort());
+  return controller.signal;
+}
 
 /** Read-only drive API, mounted at /api/fs in local mode only. */
 export function createFsRouter(manager: ScanManager, token: string): Router {
@@ -66,11 +79,39 @@ export function createFsRouter(manager: ScanManager, token: string): Router {
     "/scans/:scanId/view",
     handle((req, res) => {
       const scan = manager.get(req.params.scanId);
-      const raw = req.query.node ?? "0";
-      const nodeId = typeof raw === "string" && /^\d{1,9}$/.test(raw) ? Number(raw) : -1;
-      res.json(
-        buildView(scan.index, nodeId, { scanId: scan.id, partial: scan.state !== "complete" })
+      const view = buildView(
+        scan.index,
+        nodeIdParam(req.query.node ?? "0"),
+        { scanId: scan.id, partial: scan.state !== "complete" },
+        nodeIdParam(req.query.include)
       );
+      res.json(view);
+    })
+  );
+
+  router.get(
+    "/scans/:scanId/search",
+    handle(async (req, res) => {
+      const { index } = manager.get(req.params.scanId);
+      res.json(await search(index, req.query.q, closedSignal(res)));
+    })
+  );
+
+  router.get(
+    "/scans/:scanId/largest",
+    handle(async (req, res) => {
+      const { index } = manager.get(req.params.scanId);
+      const dirId = nodeIdParam(req.query.node ?? "0");
+      res.json({ hits: await largestFiles(index, dirId, closedSignal(res)) });
+    })
+  );
+
+  // POST only because a list of paths can outgrow a URL; it changes nothing
+  router.post(
+    "/scans/:scanId/resolve",
+    handle((req, res) => {
+      const { index } = manager.get(req.params.scanId);
+      res.json({ hits: resolvePaths(index, req.body?.paths) });
     })
   );
 

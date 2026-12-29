@@ -9,6 +9,8 @@ const VIEW_REFRESH_MS = 2000;
 interface Options {
   /** Folder to show; ids from another source or an older scan mean the scan root. */
   focusedDirId: string | null;
+  /** File the user jumped to, shown even if it is too small to be listed otherwise. */
+  pinnedFileId: string | null;
   /** Holds back live refreshes, e.g. while a dialog shows a node. Navigation still works. */
   pauseRefresh: boolean;
 }
@@ -22,7 +24,7 @@ function endsScan(err: unknown): boolean {
 }
 
 /** Drives a scan of this machine's disk and keeps the tree around the focused folder loaded. */
-export function useNativeScan({ focusedDirId, pauseRefresh }: Options) {
+export function useNativeScan({ focusedDirId, pinnedFileId, pauseRefresh }: Options) {
   const [available, setAvailable] = useState(false);
   const [status, setStatus] = useState<ScanStatus | null>(null);
   const [viewing, setViewing] = useState(false);
@@ -33,6 +35,7 @@ export function useNativeScan({ focusedDirId, pauseRefresh }: Options) {
   const scanId = status?.scanId ?? null;
   const running = status?.state === "running";
   const focus = (scanId && parseNativeNodeId(focusedDirId, scanId)) || 0;
+  const pinned = scanId ? parseNativeNodeId(pinnedFileId, scanId) : null;
 
   const fail = useCallback((err: unknown) => {
     setError(err instanceof Error ? err.message : "Something went wrong. Try again.");
@@ -97,7 +100,7 @@ export function useNativeScan({ focusedDirId, pauseRefresh }: Options) {
   useEffect(() => {
     if (!viewing || !scanId) return;
     const controller = new AbortController();
-    nativeFs.view(scanId, focus, controller.signal).then(
+    nativeFs.view(scanId, focus, pinned, controller.signal).then(
       (next) => {
         if (!controller.signal.aborted) setView(next);
       },
@@ -108,7 +111,7 @@ export function useNativeScan({ focusedDirId, pauseRefresh }: Options) {
       }
     );
     return () => controller.abort();
-  }, [viewing, scanId, focus, refresh, fail]);
+  }, [viewing, scanId, focus, pinned, refresh, fail]);
 
   const start = useCallback(
     async (path: string, crossDevice: boolean) => {

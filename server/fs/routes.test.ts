@@ -75,6 +75,13 @@ it("scans, reports status, serves views and goes stale", async () => {
   expect(view.body.focus.files[0].name).toBe("a.txt");
   expect((await call("GET", `/scans/${scanId}/view?node=abc`)).status).toBe(404);
 
+  const found = await call("GET", `/scans/${scanId}/search?q=A.TXT`);
+  expect(found.body).toMatchObject({ total: 1, hits: [{ name: "a.txt", parentId: 0 }] });
+  expect((await call("GET", `/scans/${scanId}/search`)).body.code).toBe("INVALID_QUERY");
+  expect((await call("GET", `/scans/${scanId}/largest`)).body.hits).toHaveLength(1);
+  const paths = [path.join(root, "a.txt"), path.join(root, "b.txt")];
+  expect((await call("POST", `/scans/${scanId}/resolve`, own(), { paths })).body.hits).toHaveLength(1);
+
   expect((await call("DELETE", `/scans/${scanId}`, own())).status).toBe(204);
   await call("POST", "/scans", own(), { path: root });
   expect((await call("GET", `/scans/${scanId}/view`)).body.code).toBe("SCAN_STALE");

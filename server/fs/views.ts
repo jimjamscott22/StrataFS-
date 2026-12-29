@@ -1,6 +1,7 @@
 import path from "node:path";
 import type { ViewDir, ViewResponse } from "../../src/types/fsApi.ts";
 import { FsApiError } from "./errors.ts";
+import { Heaviest } from "./heaviest.ts";
 import type { ScanIndex } from "./scanIndex.ts";
 
 // What one 3D scene shows, by distance from the focused folder. Every folder costs
@@ -9,36 +10,15 @@ import type { ScanIndex } from "./scanIndex.ts";
 const FOLDERS_PER_LEVEL = [12, 0];
 const FILES_PER_LEVEL = [48, 6];
 
-/** Ids of the k heaviest entries, heaviest first; one pass, for folders with many children. */
-class Heaviest {
-  readonly ids: number[] = [];
-  private readonly index: ScanIndex;
-  private readonly limit: number;
-
-  constructor(index: ScanIndex, limit: number) {
-    this.index = index;
-    this.limit = limit;
-  }
-
-  offer(id: number): void {
-    const { ids, index, limit } = this;
-    const weight = index.weight(id);
-    if (ids.length >= limit) {
-      if (limit === 0 || index.weight(ids[limit - 1]) >= weight) return;
-      ids.pop();
-    }
-    let at = ids.length;
-    while (at > 0 && index.weight(ids[at - 1]) < weight) at--;
-    ids.splice(at, 0, id);
-  }
-}
-
-function viewDir(index: ScanIndex, id: number, level: number): ViewDir {
+function viewDir(index: ScanIndex, id: number, level: number, includeFile = -1): ViewDir {
   const info = index.dir(id);
   const topDirs = new Heaviest(index, FOLDERS_PER_LEVEL[level]);
   const topFiles = new Heaviest(index, FILES_PER_LEVEL[level]);
   for (let child = info.childStart; child < info.childStart + info.childCount; child++) {
     (index.isDir(child) ? topDirs : topFiles).offer(child);
+  }
+  if (index.parent[includeFile] === id && !index.isDir(includeFile)) {
+    topFiles.require(includeFile);
   }
 
   const dirs = topDirs.ids.map((child) => viewDir(index, child, level + 1));
@@ -77,7 +57,9 @@ function viewDir(index: ScanIndex, id: number, level: number): ViewDir {
 export function buildView(
   index: ScanIndex,
   nodeId: number,
-  scan: { scanId: string; partial: boolean }
+  scan: { scanId: string; partial: boolean },
+  /** A file to show even if it is not among the folder's largest. */
+  includeFile = -1
 ): ViewResponse {
   if (!index.isDir(nodeId)) {
     throw new FsApiError(404, "NODE_NOT_FOUND", "That folder is not part of this scan.");
@@ -99,6 +81,6 @@ export function buildView(
     separator: path.sep,
     path: index.path(nodeId),
     ancestors,
-    focus: viewDir(index, nodeId, 0),
+    focus: viewDir(index, nodeId, 0, includeFile),
   };
 }
