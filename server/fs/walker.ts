@@ -15,10 +15,16 @@ const VIRTUAL_DIRS: Partial<Record<NodeJS.Platform, string[]>> = {
 // macOS shows the data volume both here and, through firmlinks, at "/".
 const MAC_VOLUMES = "/System/Volumes";
 
+// Some distributions mount removable drives here, inside the otherwise virtual /run.
+const LINUX_MEDIA = "/run/media";
+
+function isWithin(target: string, dir: string): boolean {
+  return target === dir || target.startsWith(`${dir}/`);
+}
+
 export function isVirtualPath(target: string): boolean {
-  return (VIRTUAL_DIRS[process.platform] ?? []).some(
-    (dir) => target === dir || target.startsWith(`${dir}/`)
-  );
+  if (process.platform === "linux" && isWithin(target, LINUX_MEDIA)) return false;
+  return (VIRTUAL_DIRS[process.platform] ?? []).some((dir) => isWithin(target, dir));
 }
 
 export interface WalkProgress {
@@ -100,7 +106,9 @@ export async function walk(options: WalkOptions): Promise<void> {
         let size = isDir ? 0 : allocatedBytes(stats);
         let enter = isDir;
         if (isDir) {
-          if (isVirtualPath(full) || full === MAC_VOLUMES) {
+          // /run is entered only to reach the drives in it; its other folders stay skipped
+          const leadsToMedia = crossDevice && full === "/run";
+          if ((isVirtualPath(full) && !leadsToMedia) || full === MAC_VOLUMES) {
             enter = false;
           } else if (!crossDevice && !devices.has(stats.dev)) {
             enter = false;

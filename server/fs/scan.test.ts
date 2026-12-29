@@ -7,6 +7,7 @@ import { parseLinuxMounts } from "./roots";
 import { ScanIndex } from "./scanIndex";
 import { ScanManager, scanStatus } from "./scanManager";
 import { buildView } from "./views";
+import { isVirtualPath } from "./walker";
 
 let root: string;
 const manager = (options = {}) => new ScanManager({ log: () => {}, ...options });
@@ -205,4 +206,10 @@ it("finds real disks in /proc/mounts", () => {
     "C:\\134 /mnt/c 9p rw 0 0",
   ].join("\n");
   expect(parseLinuxMounts(mounts)).toEqual(["/", "/media/me/My Disk", "/mnt/c"]);
+});
+
+it.skipIf(process.platform !== "linux")("treats removable drives under /run/media as real", () => {
+  expect(["/run/media", "/run/media/me/USB", "/home"].filter(isVirtualPath)).toEqual([]);
+  const system = ["/proc", "/sys/fs", "/dev", "/run", "/run/user/1000", "/run/mediator"];
+  expect(system.filter(isVirtualPath)).toEqual(system);
 });
