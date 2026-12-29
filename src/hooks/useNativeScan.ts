@@ -13,6 +13,14 @@ interface Options {
   pauseRefresh: boolean;
 }
 
+/** Errors after which this scan can no longer be used, as opposed to a passing failure. */
+function endsScan(err: unknown): boolean {
+  return (
+    err instanceof NativeFsError &&
+    ["OFFLINE", "TOKEN_INVALID", "SCAN_STALE", "NO_SCAN"].includes(err.code)
+  );
+}
+
 /** Drives a scan of this machine's disk and keeps the tree around the focused folder loaded. */
 export function useNativeScan({ focusedDirId, pauseRefresh }: Options) {
   const [available, setAvailable] = useState(false);
@@ -28,8 +36,7 @@ export function useNativeScan({ focusedDirId, pauseRefresh }: Options) {
 
   const fail = useCallback((err: unknown) => {
     setError(err instanceof Error ? err.message : "Something went wrong. Try again.");
-    // These mean the scan is gone for good, so stop asking about it
-    if (err instanceof NativeFsError && ["OFFLINE", "TOKEN_INVALID", "SCAN_STALE", "NO_SCAN"].includes(err.code)) {
+    if (endsScan(err)) {
       setStatus(null);
       setView(null);
       setViewing(false);
@@ -64,7 +71,10 @@ export function useNativeScan({ focusedDirId, pauseRefresh }: Options) {
           else fail(new NativeFsError("SCAN_STALE", "Another scan was started in a different tab."));
         },
         (err) => {
-          if (!controller.signal.aborted) fail(err);
+          if (controller.signal.aborted) return;
+          if (endsScan(err)) fail(err);
+          // A new object re-runs this effect, which tries again after the usual delay
+          else setStatus((prev) => prev && { ...prev });
         }
       );
     }, STATUS_INTERVAL_MS);
