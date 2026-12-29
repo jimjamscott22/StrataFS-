@@ -71,6 +71,9 @@ bun run dev
 # Type-check with TypeScript
 bun run lint
 
+# Run the unit tests
+bun run test
+
 # Production build
 bun run build
 
