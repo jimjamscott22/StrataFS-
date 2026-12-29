@@ -63,17 +63,17 @@ GEMINI_API_KEY="YOUR_GEMINI_API_KEY"
 
 ```bash
 # Install dependencies
-npm install
+bun install
 
 # Run full-stack Express + Vite dev server on http://localhost:3000
-npm run dev
+bun run dev
 
 # Type-check with TypeScript
-npm run lint
+bun run lint
 
 # Production build
-npm run build
+bun run build
 
 # Start production server
-npm start
+bun run preview
 ```
