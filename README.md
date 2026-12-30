@@ -2,6 +2,10 @@
 
 **StrataFS** is a modern geometric 3D local file system explorer inspired by Silicon Graphics' classic *Jurassic Park* File System Navigator (`fsn`), paired with an interactive layered SVG blueprint studio powered by **Nano Banana 3** (`gemini-nano-banana-3`).
 
+![StrataFS 3D file system view](docs/img/Strata-FS-Screenshot-1.png)
+
+![Graphify 3D node visualization](docs/img/graphify-3d-nodes.png)
+
 ---
 
 ## Key Features
