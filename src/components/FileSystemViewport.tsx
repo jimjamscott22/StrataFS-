@@ -298,6 +298,7 @@ export function FileSystemViewport({
 }: FileSystemViewportProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const [contextLost, setContextLost] = useState(false);
+  const [unavailable, setUnavailable] = useState(false);
   const [tooltip, setTooltip] = useState<HoverTooltip | null>(null);
 
   // Refs for stable callbacks inside single-mount WebGL lifecycle
@@ -353,10 +354,17 @@ export function FileSystemViewport({
     const camera = new THREE.PerspectiveCamera(44, width / height, 0.1, 450);
     camera.position.set(11, 10, 15);
 
-    const renderer = new THREE.WebGLRenderer({
-      antialias: !isSoftwareGl,
-      powerPreference: "high-performance",
-    });
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({
+        antialias: !isSoftwareGl,
+        powerPreference: "high-performance",
+      });
+    } catch {
+      // No WebGL: engineRef stays null, and the rest of the app works without the scene
+      setUnavailable(true);
+      return;
+    }
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = initialPalette.exposure;
@@ -1680,6 +1688,30 @@ export function FileSystemViewport({
           </div>
           <div className="truncate font-mono text-[11px] text-[var(--ui-text-muted)] tabular-nums">
             {tooltip.subtitle}
+          </div>
+        </div>
+      )}
+
+      {/* No WebGL at all. Without a z-index, so that the start screen and panels stay usable */}
+      {unavailable && (
+        <div
+          role="alert"
+          className={`absolute inset-x-0 flex justify-center px-6 ${layout ? "top-1/4" : "bottom-4"}`}
+        >
+          <div className="max-w-lg rounded-xl border border-[var(--ui-border)] bg-[var(--ui-surface)] px-5 py-4 text-center shadow-sm">
+            <h2 className="text-sm font-semibold text-[var(--ui-text)]">3D view unavailable</h2>
+            <p className="mt-1.5 text-xs leading-relaxed text-[var(--ui-text-muted)]">
+              Your browser could not start WebGL. Restart the browser, then check that hardware
+              acceleration is on and your graphics driver works. Search, lists and Inspect still
+              work without it.
+            </p>
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="mt-3 rounded-lg bg-[var(--ui-accent)] px-4 py-2 text-xs font-medium text-[var(--ui-accent-fg)] hover:bg-[var(--ui-accent-hover)] transition-colors"
+            >
+              Try Again
+            </button>
           </div>
         </div>
       )}
