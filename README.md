@@ -6,6 +6,14 @@
 
 ## Key Features
 
+- **Whole-Drive Scanning (Local Mode)**
+  - Run `bun run local` and open the private link it prints. Pick a drive, or type any folder path, and StrataFS reads the disk directly, with no upload or browser file picker.
+  - Each view shows one folder with its 12 largest subfolders; the rest are merged into an "N smaller folders" plinth. Nameplates show size and share. Double-click a folder to go in, press `Backspace` to go up.
+  - Search covers the whole drive, not just the folder in view. **Largest Files** lists the 50 largest files at any depth below the current folder, and **All Bookmarks** jumps to any bookmark on the drive.
+  - Inspect a file to preview its text (first 32 KB) or image (up to 10 MB). Previews are read from disk on request and stay on this computer; only generating an AI blueprint sends a short excerpt of the text.
+  - Explore while the scan is still running. Unreadable items, skipped drives and the 5-million-item limit are reported on screen.
+  - Read-only. Sizes are the space used on disk; symlinks are not followed and hard links count once.
+
 - **100% Local Folder Ingestion (Zero Mock Data)**
   - Open any folder from your machine via the **Open Folder** picker (`webkitdirectory`) or drag and drop a folder directly onto the 3D canvas (`webkitGetAsEntry` recursive directory traversal).
   - Optional toggle to skip heavy build/VCS folders (`node_modules`, `.git`, `.next`, `__pycache__`, etc.).
@@ -42,7 +50,27 @@
 - **Frontend (`src/`)**: React 19 + TypeScript + Tailwind CSS v4 + Three.js (`FileSystemViewport`) + DOMPurify (`BlueprintStudioModal`, `svgLayers.ts`) + client-side folder parser (`fsParser.ts`) and spatial tree layout engine (`spatialLayout.ts`).
 - **Backend (`server.ts`)**: Express + Vite middleware serving the SPA on port `3000` and exposing:
   - `GET /api/health` — Server and Gemini configuration status.
+  - `/api/fs/*` — Drive scanning (`server/fs/`), in local mode only. The scan index lives in memory, so restarting the server means scanning again. Local mode listens on `127.0.0.1` only, rejects foreign `Host` and `Origin` headers, and requires the token from the startup link.
   - `POST /api/blueprint/svg` — Dedicated `v1beta` `@google/genai` client (`imageBetaAi`) invoking `gemini-nano-banana-3` with `task: "svg_layering"` and decoding the returned `image/svg+xml` payload.
+
+---
+
+## Scanning Your Drives
+
+You need [Bun](https://bun.sh) and Node.js 22.18 or later.
+
+1. Run `bun install` once, then `bun run local`.
+2. Open the private link printed in the terminal. The link changes every time the server starts.
+3. Pick a drive, or type the full path of a folder.
+
+StrataFS only ever sees what your own account may read. Anything else is counted as unreadable and skipped.
+
+- **Windows**: folders such as `System Volume Information` are unreadable without administrator rights. Junctions are listed but not followed. Network paths (`\\server\share`) are not supported.
+- **macOS**: to include protected folders such as Mail, give your terminal app **Full Disk Access** in System Settings > Privacy & Security, then restart it. Without it, macOS may ask for permission folder by folder.
+- **Linux**: `/proc`, `/sys`, `/dev` and `/run` are skipped, except for removable drives under `/run/media`.
+- **All systems**: other drives mounted inside the scanned one are skipped and listed on screen. Scan them separately.
+
+A scan stops at 5 million items. An index of 3 million items took about 425 MB of memory in a test.
 
 ---
 
@@ -68,15 +96,24 @@ bun install
 # Run full-stack Express + Vite dev server on http://localhost:3000
 bun run dev
 
+# Same, plus scanning of this computer's drives (listens on 127.0.0.1 only)
+bun run local
+
 # Type-check with TypeScript
 bun run lint
 
 # Run the unit tests
 bun run test
 
+# Start local mode for real and check it by scanning this computer's system drive
+bun run check:local
+
 # Production build
 bun run build
 
-# Start production server
+# Serve the build with the full server (in PowerShell, first set $env:NODE_ENV = "production")
+NODE_ENV=production bun run start
+
+# Preview the built page only, without the server's API
 bun run preview
 ```

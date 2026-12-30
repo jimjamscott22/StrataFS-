@@ -31,6 +31,17 @@ export interface DirectoryNode {
   totalSize: number;
   totalFileCount: number;
   totalDirCount: number;
+  /** Set for scanned drives, where `files` and `directories` hold only the largest entries. */
+  drive?: {
+    directFileCount: number;
+    directDirCount: number;
+    /** Fraction (0-1) of the bytes in the folder currently in focus. */
+    shareOfView: number;
+    /** Entries in this subtree that could not be read. */
+    unreadable: number;
+    /** Stands for several small folders, so it cannot be opened or bookmarked. */
+    isGroup?: boolean;
+  };
 }
 
 export type FSNode = DirectoryNode | FileNode;

@@ -1,13 +1,22 @@
 import "dotenv/config";
 import express from "express";
+import { randomBytes } from "crypto";
+import { createServer } from "http";
 import path from "path";
 import { fileURLToPath } from "url";
 import { GoogleGenAI } from "@google/genai";
+import { createLocalOnlyGuard } from "./server/fs/guard.ts";
+import { createFsRouter } from "./server/fs/routes.ts";
+import { ScanManager } from "./server/fs/scanManager.ts";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT) || 3000;
+
+// Local mode (`bun run local`) lets the app read this machine's drives. It is opt-in
+// because the default mode listens on every network interface, for hosted use.
+const LOCAL_MODE = process.argv.includes("--local");
 
 // Dedicated v1beta client for Nano Banana 3 advanced SVG layering capability
 function getImageBetaClient(): GoogleGenAI | null {
@@ -44,7 +53,14 @@ const ALLOWED_ASPECT_RATIOS = new Set(["16:9", "4:3", "1:1", "3:2"]);
 
 async function startServer() {
   const app = express();
+  const server = createServer(app);
+  const scans = LOCAL_MODE ? new ScanManager() : null;
+  const token = randomBytes(32).toString("base64url");
+
+  // First, so that it also covers the Vite middleware and the blueprint route
+  if (LOCAL_MODE) app.use(createLocalOnlyGuard(PORT));
   app.use(express.json({ limit: "2mb" }));
+  if (scans) app.use("/api/fs", createFsRouter(scans, token));
 
   // Redirect legacy /favicon.ico requests to our crisp SVG favicon
   app.get("/favicon.ico", (_req, res) => {
@@ -56,7 +72,12 @@ async function startServer() {
     const hasKey =
       Boolean(process.env.GEMINI_API_KEY?.trim()) &&
       process.env.GEMINI_API_KEY?.trim() !== "MY_GEMINI_API_KEY";
-    res.json({ ok: true, geminiConfigured: hasKey });
+    res.json({
+      ok: true,
+      geminiConfigured: hasKey,
+      localMode: LOCAL_MODE,
+      scanState: scans?.current?.state ?? null,
+    });
   });
 
   // Nano Banana 3 Layered SVG Blueprint generation endpoint
@@ -207,11 +228,17 @@ async function startServer() {
     }
   });
 
+  // Unknown API paths must not fall through to the SPA's index.html
+  app.use("/api", (_req, res) => {
+    res.status(404).json({ code: "NOT_FOUND", error: "Unknown API route." });
+  });
+
   // Vite dev middleware vs production static assets
   if (process.env.NODE_ENV !== "production") {
     const { createServer: createViteServer } = await import("vite");
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      // By default Vite's live-reload socket opens a second port on every interface
+      server: { middlewareMode: true, ...(LOCAL_MODE ? { hmr: { server } } : {}) },
       appType: "spa",
     });
     app.use(vite.middlewares);
@@ -223,8 +250,17 @@ async function startServer() {
     });
   }
 
-  app.listen(PORT, "0.0.0.0", () => {
-    console.log(`StrataFS server listening on http://localhost:${PORT}`);
+  server.listen(PORT, LOCAL_MODE ? "127.0.0.1" : "0.0.0.0", () => {
+    if (LOCAL_MODE) {
+      console.log("StrataFS can read this computer's drives. Open this private link:");
+      console.log(`  http://127.0.0.1:${PORT}/#token=${token}`);
+    } else {
+      console.log(`StrataFS server listening on http://localhost:${PORT}`);
+    }
+  });
+  server.on("error", (err) => {
+    console.error(`Could not listen on port ${PORT}:`, err.message);
+    process.exit(1);
   });
 }
 

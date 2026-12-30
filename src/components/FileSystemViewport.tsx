@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
-import { CATEGORY_META, formatBytes } from "../lib/fsParser";
+import { CATEGORY_META, describePlinth, formatBytes } from "../lib/fsParser";
 import type { AppTheme, ViewportThemePalette } from "../lib/themes";
 import type {
   CameraPreset,
@@ -22,6 +22,8 @@ interface FileSystemViewportProps {
   bookmarkedIds: Set<string>;
   bookmarkedOnly: boolean;
   cameraCommand: { preset: CameraPreset; nonce: number } | null;
+  /** The layout refreshes in place while a drive is scanned; keep the camera where it is. */
+  keepCameraOnRefresh?: boolean;
   onSelectNode: (nodeId: string | null) => void;
   onFocusDirectory: (dirId: string) => void;
   onHoverNode?: (node: FSNode | null) => void;
@@ -156,7 +158,8 @@ function createNameplateTexture(
   isHighlighted: boolean,
   isBookmarked: boolean,
   palette: ViewportThemePalette,
-  maxAnisotropy: number
+  maxAnisotropy: number,
+  largeText = false
 ): THREE.CanvasTexture {
   const canvas = document.createElement("canvas");
   canvas.width = 512;
@@ -182,15 +185,16 @@ function createNameplateTexture(
       : palette.nameplateTick;
   ctx.fillRect(18, 22, 6, 68);
 
-  const clippedTitle = title.length > 26 ? `${title.slice(0, 24)}…` : title;
+  const maxTitle = largeText ? 20 : 26;
+  const clippedTitle = title.length > maxTitle ? `${title.slice(0, maxTitle - 2)}…` : title;
   ctx.fillStyle = isHighlighted ? palette.nameplateTitleActive : palette.nameplateTitle;
-  ctx.font = '600 32px "Plus Jakarta Sans", system-ui, sans-serif';
+  ctx.font = `600 ${largeText ? 42 : 32}px "Plus Jakarta Sans", system-ui, sans-serif`;
   ctx.textBaseline = "middle";
-  ctx.fillText(clippedTitle, 38, 44);
+  ctx.fillText(clippedTitle, 38, largeText ? 36 : 44);
 
   ctx.fillStyle = isHighlighted ? palette.nameplateMetaActive : palette.nameplateMeta;
-  ctx.font = '500 20px "IBM Plex Mono", monospace';
-  ctx.fillText(meta, 38, 82);
+  ctx.font = `500 ${largeText ? 34 : 20}px "IBM Plex Mono", monospace`;
+  ctx.fillText(meta, 38, largeText ? 80 : 82);
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
@@ -287,6 +291,7 @@ export function FileSystemViewport({
   bookmarkedIds,
   bookmarkedOnly,
   cameraCommand,
+  keepCameraOnRefresh = false,
   onSelectNode,
   onFocusDirectory,
   onHoverNode,
@@ -831,14 +836,15 @@ export function FileSystemViewport({
           signEntry.bookmarked = isBookmarked;
           const oldMat = signEntry.mesh.material as THREE.MeshStandardMaterial;
           if (oldMat.map) oldMat.map.dispose();
-          const itemLabel = `${signEntry.dir.node.files.length} files · ${formatBytes(signEntry.dir.node.totalSize)}`;
+          const itemLabel = describePlinth(signEntry.dir.node);
           oldMat.map = createNameplateTexture(
             signEntry.dir.node.name,
             itemLabel,
             isActive,
             isBookmarked,
             themeRef.current.viewport,
-            maxAnisotropy
+            maxAnisotropy,
+            Boolean(signEntry.dir.node.drive)
           );
           oldMat.needsUpdate = true;
         }
@@ -1032,22 +1038,22 @@ export function FileSystemViewport({
         dirTrimMeshes.set(dir.node.id, trims);
 
         // Part E: Angled Front Architectural Nameplate Sign
-        const signW = Math.min(dir.width - 0.25, 3.2);
+        const signW = dir.node.drive ? 4.6 : Math.min(dir.width - 0.25, 3.2);
         const signH = signW * (112 / 512);
-        const itemLabel = `${dir.node.files.length} files · ${formatBytes(dir.node.totalSize)}`;
+        const itemLabel = describePlinth(dir.node);
         const signTex = createNameplateTexture(
           dir.node.name,
           itemLabel,
           false,
           false,
           themeRef.current.viewport,
-          maxAnisotropy
+          maxAnisotropy,
+          Boolean(dir.node.drive)
         );
-        const signMat = new THREE.MeshStandardMaterial({
-          map: signTex,
-          roughness: 0.35,
-          metalness: 0.05,
-        });
+        // Drive nameplates carry the sizes and are read from afar: no glare, no fog
+        const signMat = dir.node.drive
+          ? new THREE.MeshBasicMaterial({ map: signTex, fog: false, toneMapped: false })
+          : new THREE.MeshStandardMaterial({ map: signTex, roughness: 0.35, metalness: 0.05 });
         const signGeom = new THREE.BoxGeometry(signW, signH, 0.06);
         const signMesh = new THREE.Mesh(signGeom, signMat);
         signMesh.position.set(0, dir.y + dir.plinthHeight * 0.45, dir.depth / 2 + 0.22);
@@ -1204,6 +1210,15 @@ export function FileSystemViewport({
         transitionCamTarget.set(11, 10, 15);
       } else {
         const { centerX, centerZ, span } = targetLayout.bounds;
+        if (targetLayout.directories[0]?.node.drive) {
+          // Straight on and close, so every folder's nameplate can be read at once
+          const reach = Math.max(18, span * 0.82) * Math.max(1, 1.5 / camera.aspect);
+          transitionLookTarget.set(centerX, 0, centerZ + 5);
+          transitionCamTarget.set(centerX, reach * 0.66, centerZ + reach);
+          transitionActive = true;
+          requestRender();
+          return;
+        }
         const dist = Math.min(95, Math.max(14, span * 0.92));
         transitionLookTarget.set(centerX, 0.8, centerZ);
         transitionCamTarget.set(centerX + dist * 0.42, dist * 0.72, centerZ + dist * 0.95);
@@ -1265,14 +1280,15 @@ export function FileSystemViewport({
       for (const signEntry of dirSignMeshes.values()) {
         const mat = signEntry.mesh.material as THREE.MeshStandardMaterial;
         if (mat.map) mat.map.dispose();
-        const itemLabel = `${signEntry.dir.node.files.length} files · ${formatBytes(signEntry.dir.node.totalSize)}`;
+        const itemLabel = describePlinth(signEntry.dir.node);
         mat.map = createNameplateTexture(
           signEntry.dir.node.name,
           itemLabel,
           signEntry.highlighted,
           signEntry.bookmarked,
           palette,
-          maxAnisotropy
+          maxAnisotropy,
+          Boolean(signEntry.dir.node.drive)
         );
         mat.needsUpdate = true;
       }
@@ -1562,12 +1578,17 @@ export function FileSystemViewport({
   }, []);
 
   // Rebuild 3D geometry when layout changes
+  const lastFlightRef = useRef<string | null>(null);
   useEffect(() => {
     const engine = engineRef.current;
     if (!engine) return;
     engine.rebuildScene(layout);
+    const flight = layout && `${layout.directories[0]?.node.id}>${focusedRef.current}`;
+    const isRefresh = keepCameraOnRefresh && flight === lastFlightRef.current;
+    lastFlightRef.current = flight;
+    if (layout && isRefresh) return;
     if (layout) {
-      const targetDir = focusedRef.current ? layout.dirMap.get(focusedRef.current) : null;
+      const targetDir = focusedRef.current && !layout.directories[0]?.node.drive ? layout.dirMap.get(focusedRef.current) : null;
       if (targetDir) {
         engine.flyToDirectory(targetDir, "focus");
       } else {
@@ -1598,8 +1619,13 @@ export function FileSystemViewport({
   // Smoothly fly camera when focusedDirId changes
   useEffect(() => {
     if (!layout || !focusedDirId) return;
+    const flight = `${layout.directories[0]?.node.id}>${focusedDirId}`;
+    if (keepCameraOnRefresh && flight === lastFlightRef.current) return;
+    lastFlightRef.current = flight;
     const dir = layout.dirMap.get(focusedDirId);
-    if (dir) {
+    if (dir?.node.drive && dir === layout.directories[0]) {
+      engineRef.current?.flyToOverview(layout);
+    } else if (dir) {
       engineRef.current?.flyToDirectory(dir, "focus");
     }
   }, [focusedDirId, layout]);

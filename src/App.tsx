@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  BarChart3,
   Bookmark,
   ChevronDown,
   ChevronRight,
@@ -13,18 +14,30 @@ import {
   X,
 } from "lucide-react";
 import { BlueprintStudioModal } from "./components/BlueprintStudioModal";
+import { DrivePanel, type DrivePanelTab } from "./components/DrivePanel";
 import { FileSystemViewport } from "./components/FileSystemViewport";
+import { FsHitRow } from "./components/FsHitRow";
+import { ScanRootPicker } from "./components/ScanRootPicker";
+import { ScanStatusBar } from "./components/ScanStatusBar";
 import { ThemeSwitcher } from "./components/ThemeSwitcher";
+import { useDriveQuery } from "./hooks/useDriveQuery";
+import { useNativeScan } from "./hooks/useNativeScan";
 import {
   buildFileTree,
   CATEGORY_META,
+  directDirCount,
+  directFileCount,
   extractEntriesFromDataTransfer,
   extractEntriesFromFileList,
   formatBytes,
   getAncestorTrail,
+  isFolderGroup,
+  readLocalFilePreview,
   type RawFileEntry,
 } from "./lib/fsParser";
+import { nativeFs } from "./lib/nativeFs";
 import { computeSceneLayout } from "./lib/spatialLayout";
+import { nativeNodeId, parseNativeNodeId } from "./lib/viewAdapter";
 import {
   APP_THEMES,
   applyThemeToDocument,
@@ -36,10 +49,12 @@ import {
 import type {
   CameraPreset,
   FileCategory,
+  FileNode,
   FSNode,
   HeightScaleMode,
   ParsedFileTree,
 } from "./types/fs";
+import type { FsHit } from "./types/fsApi";
 
 const PREF_SCALE_KEY = "stratafs_height_scale";
 const PREF_IGNORE_KEY = "stratafs_ignore_build_dirs";
@@ -131,11 +146,19 @@ export default function App() {
     }
   }, [bookmarkedPaths]);
 
-  // Build parsed tree from real local entries
-  const tree: ParsedFileTree | null = useMemo(() => {
+  // Build parsed tree from entries chosen in the browser
+  const uploadedTree: ParsedFileTree | null = useMemo(() => {
     if (!rawEntries || rawEntries.length === 0) return null;
     return buildFileTree(rawEntries, { ignoreBuildDirs });
   }, [rawEntries, ignoreBuildDirs]);
+
+  // Local mode: a scan of this machine's disk, loaded around the focused folder
+  const [pinnedFileId, setPinnedFileId] = useState<string | null>(null);
+  const [drivePanel, setDrivePanel] = useState<DrivePanelTab | null>(null);
+  const drive = useNativeScan({ focusedDirId, pinnedFileId, pauseRefresh: studioOpen });
+  const { start: startDriveScan, close: closeDriveScan } = drive;
+  const tree = drive.viewing ? drive.tree : uploadedTree;
+  const loading = loadingFolder || (drive.viewing && !drive.tree);
 
   // Compute 3D architectural plinth/monolith/bridge coordinates
   const layout = useMemo(() => {
@@ -182,7 +205,7 @@ export default function App() {
     if (!tree || bookmarkedPaths.length === 0) return ids;
     const pathSet = new Set(bookmarkedPaths);
     for (const node of tree.nodesById.values()) {
-      if (pathSet.has(node.relativePath)) {
+      if (pathSet.has(node.relativePath) && !isFolderGroup(node)) {
         ids.add(node.id);
       }
     }
@@ -193,7 +216,7 @@ export default function App() {
     (nodeId: string) => {
       if (!tree) return;
       const node = tree.nodesById.get(nodeId);
-      if (!node) return;
+      if (!node || isFolderGroup(node)) return;
       const rel = node.relativePath;
       setBookmarkedPaths((prev) =>
         prev.includes(rel) ? prev.filter((p) => p !== rel) : [...prev, rel]
@@ -246,6 +269,38 @@ export default function App() {
     return matches;
   }, [tree, searchQuery, bookmarkedOnly, bookmarkedIds]);
 
+  // On a scanned drive the view holds few folders, so the server searches all of it
+  const driveScan = drive.viewing ? drive.status : null;
+  const driveQuery = bookmarkedOnly ? "" : searchQuery.trim();
+  const driveSearch = useDriveQuery(
+    driveScan && driveQuery ? `${driveScan.scanId}:${driveScan.state}:${driveQuery}` : null,
+    (signal) => nativeFs.search(driveScan!.scanId, driveQuery, signal),
+    200
+  );
+
+  const driveScanId = driveScan?.scanId ?? null;
+  const loadPreview = useCallback(
+    (node: FileNode) => {
+      const fileId = driveScanId && parseNativeNodeId(node.id, driveScanId);
+      return typeof fileId === "number"
+        ? nativeFs.preview(driveScanId!, fileId, node.name)
+        : readLocalFilePreview(node);
+    },
+    [driveScanId]
+  );
+
+  /** Goes to a file or folder anywhere on the scanned drive. */
+  const openHit = (hit: FsHit) => {
+    if (!driveScan) return;
+    const { scanId } = driveScan;
+    const id = nativeNodeId(scanId, hit.id);
+    const isFile = hit.kind === "file" && hit.parentId !== null;
+    setPinnedFileId(isFile ? id : null);
+    setFocusedDirId(isFile ? nativeNodeId(scanId, hit.parentId!) : id);
+    setSelectedNodeId(id);
+    setSearchQuery("");
+  };
+
   const triggerFolderPicker = useCallback(() => {
     folderInputRef.current?.click();
   }, []);
@@ -259,10 +314,27 @@ export default function App() {
     setActiveCategory("all");
     setBookmarkedOnly(false);
     setSearchQuery("");
+    closeDriveScan();
     setRawEntries(entries);
-  }, []);
+  }, [closeDriveScan]);
+
+  const handleScanDrive = useCallback(
+    async (path: string, crossDevice: boolean) => {
+      setLoadError(null);
+      await startDriveScan(path, crossDevice);
+    },
+    [startDriveScan]
+  );
+
+  const focusDirectory = useCallback(
+    (dirId: string) => {
+      if (!isFolderGroup(tree?.nodesById.get(dirId))) setFocusedDirId(dirId);
+    },
+    [tree]
+  );
 
   const handleGoHome = useCallback(() => {
+    closeDriveScan();
     setRawEntries(null);
     setSelectedNodeId(null);
     setFocusedDirId(null);
@@ -278,7 +350,7 @@ export default function App() {
     if (folderInputRef.current) {
       folderInputRef.current.value = "";
     }
-  }, []);
+  }, [closeDriveScan]);
 
   const handleFolderInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
@@ -464,7 +536,7 @@ export default function App() {
                 );
               })}
               <span className="ml-3 shrink-0 font-mono text-xs text-[var(--ui-text-subtle)] tabular-nums">
-                {tree.totalDirectories} folders · {tree.totalFiles} files · {formatBytes(tree.totalSize)}
+                {tree.totalDirectories.toLocaleString()} folders · {tree.totalFiles.toLocaleString()} files · {formatBytes(tree.totalSize)}
               </span>
             </>
           ) : (
@@ -499,44 +571,77 @@ export default function App() {
           bookmarkedIds={bookmarkedIds}
           bookmarkedOnly={bookmarkedOnly}
           cameraCommand={cameraCommand}
+          keepCameraOnRefresh={drive.viewing}
           onSelectNode={(id) => setSelectedNodeId(id)}
-          onFocusDirectory={(dirId) => setFocusedDirId(dirId)}
+          onFocusDirectory={focusDirectory}
         />
 
+        {drive.viewing && drive.status && (
+          <ScanStatusBar status={drive.status} onStop={() => void drive.stop()} />
+        )}
+
+        {driveScan && tree && drivePanel && (
+          <DrivePanel
+            key={driveScan.scanId}
+            tab={drivePanel}
+            status={driveScan}
+            folder={{
+              id: parseNativeNodeId(tree.root.id, driveScan.scanId) ?? 0,
+              name: tree.root.name,
+            }}
+            bookmarkedPaths={bookmarkedPaths}
+            onOpen={openHit}
+            onClose={() => setDrivePanel(null)}
+          />
+        )}
+
         {/* Empty Studio Arrival Prompt (Local Folders Only — zero mock data) */}
-        {!tree && !loadingFolder && (
+        {!tree && !loading && (
           <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center p-6">
             <div className="pointer-events-auto w-full max-w-lg rounded-xl border border-[var(--ui-border)] bg-[var(--ui-surface)] p-8 shadow-sm">
               <p className="text-xs font-medium text-[var(--ui-accent)]">
                 Local Spatial Explorer
               </p>
               <h1 className="mt-2 text-2xl font-semibold tracking-tight text-[var(--ui-text)]">
-                Walk through your local folders in 3D architecture
+                {drive.available
+                  ? "See what fills your drives, in 3D"
+                  : "Walk through your local folders in 3D architecture"}
               </h1>
               <p className="mt-3 text-sm leading-relaxed text-[var(--ui-text-muted)]">
-                Select any directory on your computer or drop it onto this canvas. Directories rise as beveled plinths linked by skybridges, files scale by byte size, and every node can generate an editable layered SVG blueprint.
+                {drive.available
+                  ? "Pick a drive or folder to scan. The largest folders rise first, and you can start exploring while the scan runs."
+                  : "Select any directory on your computer or drop it onto this canvas. Directories rise as beveled plinths linked by skybridges, files scale by byte size, and every node can generate an editable layered SVG blueprint."}
               </p>
 
-              {loadError && (
+              {(loadError || drive.error) && (
                 <div className="mt-4 rounded-lg border border-[var(--ui-error-border)] bg-[var(--ui-error-bg)] px-3.5 py-2.5 text-xs text-[var(--ui-error-text)]">
-                  {loadError}
+                  {loadError || drive.error}
                 </div>
               )}
 
-              <div className="mt-6 flex flex-wrap items-center gap-4">
-                <button
-                  type="button"
-                  onClick={triggerFolderPicker}
-                  className="inline-flex items-center gap-2 rounded-lg bg-[var(--ui-accent)] px-5 py-2.5 text-sm font-medium text-[var(--ui-accent-fg)] hover:bg-[var(--ui-accent-hover)] transition-colors"
-                >
-                  <FolderOpen className="h-4 w-4" />
-                  Choose Local Folder
-                </button>
-                <span className="text-xs text-[var(--ui-text-subtle)]">
-                  or drag &amp; drop a folder anywhere
-                </span>
-              </div>
+              {drive.available ? (
+                <ScanRootPicker
+                  loadedScan={drive.status}
+                  onScan={handleScanDrive}
+                  onResume={drive.resume}
+                />
+              ) : (
+                <div className="mt-6 flex flex-wrap items-center gap-4">
+                  <button
+                    type="button"
+                    onClick={triggerFolderPicker}
+                    className="inline-flex items-center gap-2 rounded-lg bg-[var(--ui-accent)] px-5 py-2.5 text-sm font-medium text-[var(--ui-accent-fg)] hover:bg-[var(--ui-accent-hover)] transition-colors"
+                  >
+                    <FolderOpen className="h-4 w-4" />
+                    Choose Local Folder
+                  </button>
+                  <span className="text-xs text-[var(--ui-text-subtle)]">
+                    or drag &amp; drop a folder anywhere
+                  </span>
+                </div>
+              )}
 
+              {!drive.available && (
               <div className="mt-6 flex items-center justify-between border-t border-[var(--ui-border-divider)] pt-4 text-xs text-[var(--ui-text-muted)]">
                 <label className="inline-flex cursor-pointer items-center gap-2">
                   <input
@@ -549,12 +654,13 @@ export default function App() {
                 </label>
                 <span>Files stay local in your browser</span>
               </div>
+              )}
             </div>
           </div>
         )}
 
         {/* Loading Overlay while ingesting large folders */}
-        {loadingFolder && (
+        {loading && (
           <div
             className="absolute inset-0 z-30 flex items-center justify-center"
             style={{ backgroundColor: "var(--ui-canvas-overlay)" }}
@@ -655,7 +761,9 @@ export default function App() {
                       <span className="text-[var(--ui-text-faint)]" aria-hidden="true">·</span>
                       <span className="text-[var(--ui-text-muted)]">
                         {selectedNode.kind === "directory"
-                          ? `${selectedNode.files.length} direct files · ${selectedNode.directories.length} folders`
+                          ? isFolderGroup(selectedNode)
+                            ? `${selectedNode.totalFileCount.toLocaleString()} files inside`
+                            : `${directFileCount(selectedNode).toLocaleString()} direct files · ${directDirCount(selectedNode).toLocaleString()} folders`
                           : CATEGORY_META[selectedNode.category].label}
                       </span>
                       <span className="text-[var(--ui-text-faint)]" aria-hidden="true">·</span>
@@ -675,14 +783,20 @@ export default function App() {
                 </div>
 
                 {/* Search Input with upward match list */}
-                <div className="relative w-48 shrink-0 sm:w-56">
+                <div
+                  className={`relative shrink-0 ${driveScan ? "w-64 sm:w-80" : "w-48 sm:w-56"}`}
+                >
                   <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[var(--ui-text-faint)]" />
                   <input
                     type="text"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder={
-                      bookmarkedOnly ? "Find bookmarked node…" : "Find file or folder…"
+                      bookmarkedOnly
+                        ? "Find bookmarked node…"
+                        : drive.viewing
+                          ? "Find on this drive…"
+                          : "Find file or folder…"
                     }
                     className="w-full rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface-subtle)] py-1.5 pr-7 pl-8 text-xs text-[var(--ui-text)] placeholder:text-[var(--ui-text-faint)] focus:border-[var(--ui-accent)] focus:bg-[var(--ui-surface)] focus:outline-none"
                   />
@@ -699,7 +813,23 @@ export default function App() {
 
                   {searchQuery.trim().length > 0 && (
                     <div className="absolute right-0 bottom-full left-0 mb-2 max-h-64 overflow-y-auto rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] py-1 shadow-lg">
-                      {searchResults.length === 0 ? (
+                      {driveScan && driveQuery ? (
+                        <>
+                          {driveSearch.data?.hits.map((hit) => (
+                            <FsHitRow key={hit.id} hit={hit} onOpen={openHit} />
+                          ))}
+                          <div className="px-3 py-2 text-[11px] text-[var(--ui-text-subtle)]">
+                            {driveSearch.error ??
+                              (driveSearch.loading || !driveSearch.data
+                                ? "Searching…"
+                                : driveSearch.data.total === 0
+                                  ? "No matching files or folders"
+                                  : driveSearch.data.total > driveSearch.data.hits.length
+                                    ? `Largest ${driveSearch.data.hits.length} of ${driveSearch.data.total.toLocaleString()} matches`
+                                    : `${driveSearch.data.total} ${driveSearch.data.total === 1 ? "match" : "matches"}`)}
+                          </div>
+                        </>
+                      ) : searchResults.length === 0 ? (
                         <div className="px-3 py-2 text-xs text-[var(--ui-text-subtle)]">
                           {bookmarkedOnly
                             ? "No matching bookmarked nodes"
@@ -734,7 +864,7 @@ export default function App() {
                 </div>
 
                 {/* Primary Node Actions */}
-                {selectedNode && (
+                {selectedNode && !isFolderGroup(selectedNode) && (
                   <div className="flex items-center gap-2 shrink-0">
                     <button
                       type="button"
@@ -856,6 +986,32 @@ export default function App() {
                   </span>
                 </button>
 
+                {driveScan && (
+                  <div className="flex items-center gap-1 rounded-lg bg-[var(--ui-surface-muted)] p-1">
+                    {(
+                      [
+                        { id: "largest", label: "Largest Files", Icon: BarChart3 },
+                        { id: "bookmarks", label: "All Bookmarks", Icon: Bookmark },
+                      ] as const
+                    ).map(({ id, label, Icon }) => (
+                      <button
+                        key={id}
+                        type="button"
+                        aria-pressed={drivePanel === id}
+                        onClick={() => setDrivePanel((open) => (open === id ? null : id))}
+                        className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium whitespace-nowrap transition-colors ${
+                          drivePanel === id
+                            ? "bg-[var(--ui-surface)] text-[var(--ui-text)] shadow-xs"
+                            : "text-[var(--ui-text-muted)] hover:text-[var(--ui-text)]"
+                        }`}
+                      >
+                        <Icon className="h-3.5 w-3.5" />
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
                 {/* File Category Filters (interactive buttons, color swatch paired with explicit text label) */}
                 <div className="flex flex-wrap items-center gap-1 rounded-lg bg-[var(--ui-surface-muted)] p-1">
                   <button
@@ -903,12 +1059,14 @@ export default function App() {
         <BlueprintStudioModal
           key={selectedNode.id}
           node={selectedNode}
+          loadPreview={loadPreview}
           initialTab={studioTab}
           onTabChange={setStudioTab}
           isBookmarked={bookmarkedIds.has(selectedNode.id)}
           onToggleBookmark={() => toggleBookmark(selectedNode.id)}
           onClose={() => setStudioOpen(false)}
           onSelectChildNode={(childId) => {
+            if (isFolderGroup(tree?.nodesById.get(childId))) return;
             setSelectedNodeId(childId);
             const target = tree?.nodesById.get(childId);
             if (target?.kind === "directory") {
