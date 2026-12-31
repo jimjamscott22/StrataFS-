@@ -47,6 +47,7 @@ interface BlueprintRequestBody {
   codeExcerpt?: string;
   customPrompt?: string;
   aspectRatio?: string;
+  theme?: "dark" | "light";
 }
 
 const ALLOWED_ASPECT_RATIOS = new Set(["16:9", "4:3", "1:1", "3:2"]);
@@ -122,6 +123,12 @@ async function startServer() {
       const excerpt =
         typeof body.codeExcerpt === "string" ? body.codeExcerpt.trim().slice(0, 600) : "";
 
+      const theme = body.theme === "light" ? "light" : "dark";
+      const visualStylePrompt =
+        theme === "dark"
+          ? "Visual style: GitHub Dark architectural drafting sheet (#0D1117 background), elevated slate modules (#161B22), refined hairline grids (#30363D), GitHub blue accents (#58A6FF and #2F81F7), warm terracotta (#E88266), architectural sage (#56B894), crisp light primary ink (#E6EDF3), and muted secondary ink (#8B949E). Organize the SVG into clearly separated semantic <g> layers (background grid, structural plinths/containers, connectors, data accents, and crisp legible <text> annotations). Avoid cluttered shading or overlapping text."
+          : "Visual style: bright architectural drafting sheet (#F8FAFC background), refined hairline grids (#CBD5E1), cobalt blue (#2563EB), architectural terracotta (#C86D51), sage stone (#4D8B74), and deep slate ink (#0F172A). Organize the SVG into clearly separated semantic <g> layers (background grid, structural plinths/containers, connectors, data accents, and crisp legible <text> annotations). Avoid cluttered shading or overlapping text.";
+
       const promptParts = [
         `Design a crisp, clean modern Swiss architectural vector blueprint diagram in layered SVG format for a local ${nodeType === "directory" ? "directory" : "file"} named "${name}".`,
         `Path: "${relativePath}".`,
@@ -131,7 +138,7 @@ async function startServer() {
         childrenList ? `Key contents to illustrate as clean architectural modules and connections: ${childrenList}.` : "",
         excerpt ? `File content context: ${excerpt}` : "",
         customNotes ? `Additional user art direction: ${customNotes}` : "",
-        `Visual style: bright architectural drafting sheet (#F8FAFC background), refined hairline grids (#CBD5E1), cobalt blue (#2563EB), architectural terracotta (#C86D51), sage stone (#4D8B74), and deep slate ink (#0F172A). Organize the SVG into clearly separated semantic <g> layers (background grid, structural plinths/containers, connectors, data accents, and crisp legible <text> annotations). Avoid cluttered shading or overlapping text.`,
+        visualStylePrompt,
       ]
         .filter(Boolean)
         .join("\n");
