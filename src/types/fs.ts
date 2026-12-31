@@ -4,6 +4,8 @@ export type HeightScaleMode = "log" | "linear";
 
 export type CameraPreset = "overview" | "focus" | "topdown" | "reset";
 
+export type ThemeMode = "dark" | "light";
+
 export interface FileNode {
   id: string;
   kind: "file";

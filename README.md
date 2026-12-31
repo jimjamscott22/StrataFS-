@@ -29,12 +29,16 @@
   - **Height-Scaled File Monoliths**: Files stand atop their parent plinth as beveled towers with metallic crown caps, scaled using either **Logarithmic** or **Linear** byte-size scaling and color-coded by file category (`Code`, `Media`, `Documents`, `Data & Config`, `Binaries & Other`).
   - **Calibrated Studio Rendering**: Built with procedural `RoomEnvironment` PMREM reflections, a 3-point warm/cool studio light rig, horizon-matched exponential fog, GPU instancing (`THREE.InstancedMesh`), on-demand rendering (`requestRender()`), and automatic software-WebGL pacing.
 
+- **Full-Scene Theme System (GitHub Dark & Architectural Light)**
+  - Starts in **GitHub Dark** (`#0D1117` canvas, `#161B22` surfaces, `#30363D` hairline borders, `#58A6FF` accents) and switches seamlessly to **Architectural Light** via the top-bar theme toggle or by pressing **`T`** (persisted in `localStorage`).
+  - Synchronizes the entire experience in-place without resetting the camera: all HUD chrome, Inspector & Blueprint Studio modals, Three.js sky/fog, 3-point lighting, drafting floor grid, plinth slabs, angled directory nameplates, file monolith palettes, and both Local Schematic and Nano Banana 3 SVG blueprints.
+
 - **Ergonomic Spatial Controls**
   - **Orbit / Pan / Zoom**: Drag to orbit, right-drag (or two-finger drag) to pan, scroll to zoom.
   - **Click & Fly**: Single-click any plinth, file monolith, or 3D bookmark flag to select; double-click a directory plinth (or single-click a connecting bridge or breadcrumb segment) to glide the camera smoothly onto that directory.
   - **3D Bookmark Flags & Filter**: Flag important directories or files from the bottom dock, Inspector modal, or by pressing **`B`**. Flagged nodes raise a brushed-brass and amber 3D architectural beacon in the scene (with amber plinth rails and nameplate trim on bookmarked folders), persisted in `localStorage`. Toggle **Bookmarked Only** in the bottom dock to isolate bookmarked nodes and their supporting directory paths.
   - **Collapsible Bottom Dock**: Switch camera presets (`Overview`, `Focus`, `Top-Down`), toggle height scale (`Log` / `Linear`), filter by **Bookmarked Only** or file categories, search across loaded nodes, or press **`H`** to collapse the HUD for an unobstructed view.
-  - **Keyboard Shortcuts**: `B` toggles bookmark on the selected node, `H` toggles controls, `Backspace` ascends to the parent directory, `Escape` closes modals or search.
+  - **Keyboard Shortcuts**: `T` toggles Dark/Light theme, `B` toggles bookmark on the selected node, `H` toggles controls, `Backspace` ascends to the parent directory, `Escape` closes modals or search.
 
 - **Local File Inspector & Editable Layered SVG Blueprint Studio**
   - Inspect metadata and preview local text/code files (up to 32 KB) and images right inside the browser.

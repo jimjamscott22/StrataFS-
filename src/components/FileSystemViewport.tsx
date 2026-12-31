@@ -54,7 +54,7 @@ function detectSoftwareWebGL(): boolean {
     const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
     const gpu = String(gl.getParameter(param) || "");
     gl.getExtension("WEBGL_lose_context")?.loseContext();
-    return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
+    return /SwiftShader|llvmpipe|softpipe|Software|Basic Render|Subzero/i.test(gpu);
   } catch {
     return true;
   }
@@ -262,6 +262,9 @@ function createBeveledUnitMonolithGeometry(): THREE.BufferGeometry {
 
 function disposeObjectTree(root: THREE.Object3D): void {
   root.traverse((obj) => {
+    if (obj instanceof THREE.InstancedMesh) {
+      obj.dispose();
+    }
     const mesh = obj as THREE.Mesh;
     if (mesh.geometry && !mesh.userData.sharedGeometry) {
       mesh.geometry.dispose();
@@ -344,8 +347,8 @@ export function FileSystemViewport({
 
     const initialPalette = themeRef.current.viewport;
     const isSoftwareGl = detectSoftwareWebGL();
-    const width = container.clientWidth || window.innerWidth;
-    const height = container.clientHeight || window.innerHeight;
+    const width = Math.max(1, container.clientWidth || window.innerWidth);
+    const height = Math.max(1, container.clientHeight || window.innerHeight);
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(initialPalette.background);
@@ -371,15 +374,21 @@ export function FileSystemViewport({
     renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
     renderer.setSize(width, height);
     renderer.shadowMap.enabled = !isSoftwareGl;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
 
     const maxAnisotropy = renderer.capabilities.getMaxAnisotropy();
 
     // Procedural RoomEnvironment studio reflection map on all devices
-    const pmremGenerator = new THREE.PMREMGenerator(renderer);
-    const envRT = pmremGenerator.fromScene(new RoomEnvironment(), 0.04);
+    const buildEnvironment = () => {
+      const pmremGenerator = new THREE.PMREMGenerator(renderer);
+      const roomEnv = new RoomEnvironment();
+      const rt = pmremGenerator.fromScene(roomEnv, 0.04);
+      roomEnv.dispose();
+      pmremGenerator.dispose();
+      return rt;
+    };
+    let envRT = buildEnvironment();
     scene.environment = envRT.texture;
-    pmremGenerator.dispose();
 
     // 3-Point Architectural Studio Lighting (warm key + cool hemisphere + cool rim)
     const hemiLight = new THREE.HemisphereLight(
@@ -389,13 +398,15 @@ export function FileSystemViewport({
     );
     scene.add(hemiLight);
 
+    const shadowMapDim = renderer.capabilities.maxTextureSize >= 4096 ? 2048 : 1024;
     const keyLight = new THREE.DirectionalLight(
       initialPalette.keyColor,
       initialPalette.keyIntensity
     );
     keyLight.position.set(22, 36, 20);
     keyLight.castShadow = !isSoftwareGl;
-    keyLight.shadow.mapSize.set(2048, 2048);
+    keyLight.shadow.mapSize.set(shadowMapDim, shadowMapDim);
+    keyLight.shadow.radius = 2;
     keyLight.shadow.camera.near = 2;
     keyLight.shadow.camera.far = 160;
     keyLight.shadow.camera.left = -45;
@@ -405,6 +416,7 @@ export function FileSystemViewport({
     keyLight.shadow.bias = -0.0005;
     keyLight.shadow.normalBias = 0.02;
     scene.add(keyLight);
+    scene.add(keyLight.target);
 
     const rimLight = new THREE.DirectionalLight(
       initialPalette.rimColor,
@@ -579,10 +591,69 @@ export function FileSystemViewport({
     // On-demand render scheduler with software-WebGL fence pacing
     let frameId = 0;
     let disposed = false;
+    let isContextLost = false;
+    let shadowsDisabledByFallback = false;
+    let shadowFallbackInFlight = false;
     let renderBusy = false;
     let renderDirty = false;
 
+    const isGlUnavailable = () =>
+      disposed || isContextLost || renderer.getContext().isContextLost();
+
+    // Guard shader validation errors (e.g. mid-frame context loss or drivers rejecting depth/PCF shadow shaders)
+    renderer.debug.onShaderError = (gl, program, glVertexShader, glFragmentShader) => {
+      if (gl.isContextLost() || isContextLost || disposed) {
+        if (!isContextLost && !disposed) {
+          isContextLost = true;
+          setContextLost(true);
+        }
+        return;
+      }
+
+      const programLog = (gl.getProgramInfoLog(program) || "").trim();
+      const vertexLog = (gl.getShaderInfoLog(glVertexShader) || "").trim();
+      const fragmentLog = (gl.getShaderInfoLog(glFragmentShader) || "").trim();
+      const hasNoLogs = !programLog && !vertexLog && !fragmentLog;
+
+      // Ignore remaining empty-log errors from the same in-flight frame while switching off shadows
+      if (shadowFallbackInFlight && hasNoLogs) {
+        return;
+      }
+
+      // If shadows are active and the GPU driver rejected linking with an empty log,
+      // gracefully disable shadow maps so the scene renders cleanly instead of looping GL_INVALID_OPERATION.
+      if (renderer.shadowMap.enabled && !shadowsDisabledByFallback && hasNoLogs) {
+        shadowsDisabledByFallback = true;
+        shadowFallbackInFlight = true;
+        renderer.shadowMap.enabled = false;
+        keyLight.castShadow = false;
+        if (keyLight.shadow.map) {
+          keyLight.shadow.map.dispose();
+          keyLight.shadow.map = null;
+        }
+        scene.traverse((obj) => {
+          const mat = (obj as THREE.Mesh).material;
+          if (!mat) return;
+          if (Array.isArray(mat)) {
+            mat.forEach((m) => {
+              m.needsUpdate = true;
+            });
+          } else {
+            mat.needsUpdate = true;
+          }
+        });
+        renderDirty = true;
+        return;
+      }
+
+      console.error(
+        `THREE.WebGLProgram: Shader Error ${gl.getError()} - VALIDATE_STATUS ${gl.getProgramParameter(program, gl.VALIDATE_STATUS)}`,
+        { programLog, vertexLog, fragmentLog }
+      );
+    };
+
     function afterDraw(cb: () => void) {
+      if (isGlUnavailable()) return;
       const gl = renderer.getContext() as WebGL2RenderingContext;
       if (!gl || typeof gl.fenceSync !== "function") {
         frameId = window.setTimeout(cb, 80);
@@ -591,8 +662,8 @@ export function FileSystemViewport({
       const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
       gl.flush();
       const poll = () => {
-        if (disposed) {
-          if (sync) gl.deleteSync(sync);
+        if (isGlUnavailable()) {
+          if (sync && !gl.isContextLost()) gl.deleteSync(sync);
           return;
         }
         const state = sync && gl.getSyncParameter(sync, gl.SYNC_STATUS);
@@ -607,14 +678,17 @@ export function FileSystemViewport({
     }
 
     function requestRender() {
-      if (disposed) return;
+      if (isGlUnavailable()) return;
       if (renderBusy) {
         renderDirty = true;
         return;
       }
       renderBusy = true;
       frameId = requestAnimationFrame(() => {
-        if (disposed) return;
+        if (isGlUnavailable()) {
+          renderBusy = false;
+          return;
+        }
         renderDirty = false;
 
         const now = performance.now();
@@ -653,11 +727,16 @@ export function FileSystemViewport({
           needsMoreFrames = true;
         }
 
+        if (isGlUnavailable()) {
+          renderBusy = false;
+          return;
+        }
         renderer.render(scene, camera);
+        shadowFallbackInFlight = false;
 
         const done = () => {
           renderBusy = false;
-          if (renderDirty || needsMoreFrames) {
+          if (!isGlUnavailable() && (renderDirty || needsMoreFrames)) {
             requestRender();
           }
         };
@@ -1491,17 +1570,44 @@ export function FileSystemViewport({
 
     const handleContextLost = (e: Event) => {
       e.preventDefault();
+      isContextLost = true;
+      cancelAnimationFrame(frameId);
+      clearTimeout(frameId);
+      renderBusy = false;
+      renderDirty = false;
       setContextLost(true);
     };
 
     const handleContextRestored = () => {
+      isContextLost = false;
+      if (disposed) return;
+
+      // Rebuild PMREM environment map and force procedural CanvasTextures to re-upload
+      envRT.dispose();
+      envRT = buildEnvironment();
+      scene.environment = envRT.texture;
+
+      if (keyLight.shadow.map) {
+        keyLight.shadow.map.dispose();
+        keyLight.shadow.map = null;
+      }
+      keyLight.shadow.needsUpdate = true;
+
+      floorTexture.needsUpdate = true;
+      sharedDeckTexture.needsUpdate = true;
+      for (const signEntry of dirSignMeshes.values()) {
+        const mat = signEntry.mesh.material as THREE.MeshStandardMaterial;
+        if (mat.map) mat.map.needsUpdate = true;
+      }
+
       setContextLost(false);
       requestRender();
     };
 
     const handleResize = () => {
-      const w = container.clientWidth || window.innerWidth;
-      const h = container.clientHeight || window.innerHeight;
+      if (isGlUnavailable()) return;
+      const w = Math.max(1, container.clientWidth || window.innerWidth);
+      const h = Math.max(1, container.clientHeight || window.innerHeight);
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
@@ -1519,16 +1625,9 @@ export function FileSystemViewport({
     window.addEventListener("resize", handleResize);
 
     // Pre-warm shaders on hardware GPU
-    if (!isSoftwareGl) {
+    if (!isSoftwareGl && !renderer.getContext().isContextLost()) {
       renderer.compile(scene, camera);
-    }
-
-    // Mount initial layout if already present
-    if (layoutRef.current) {
-      rebuildScene(layoutRef.current);
-      flyToOverview(layoutRef.current);
-    } else {
-      requestRender();
+      shadowFallbackInFlight = false;
     }
 
     return () => {
@@ -1549,6 +1648,10 @@ export function FileSystemViewport({
       controls.dispose();
       disposeObjectTree(worldGroup);
       disposeObjectTree(bookmarkGroup);
+      if (keyLight.shadow.map) {
+        keyLight.shadow.map.dispose();
+        keyLight.shadow.map = null;
+      }
       floorGeom.dispose();
       floorMat.dispose();
       floorTexture.dispose();
@@ -1585,7 +1688,7 @@ export function FileSystemViewport({
     };
   }, []);
 
-  // Rebuild 3D geometry when layout changes
+  // Rebuild 3D geometry when layout changes (also mounts initial layout / empty studio once)
   const lastFlightRef = useRef<string | null>(null);
   useEffect(() => {
     const engine = engineRef.current;
@@ -1609,18 +1712,31 @@ export function FileSystemViewport({
   }, [layout]);
 
   // Rebuild 3D bookmark flag beacons when bookmarks change
+  const hasMountedBookmarksRef = useRef(false);
   useEffect(() => {
+    if (!hasMountedBookmarksRef.current) {
+      hasMountedBookmarksRef.current = true;
+      return;
+    }
     engineRef.current?.rebuildBookmarks();
     engineRef.current?.updateVisualStates();
   }, [bookmarkedIds]);
 
   // Update highlight, category tinting, and bookmarked-only visibility without tearing down geometry
+  const hasMountedVisualsRef = useRef(false);
   useEffect(() => {
+    if (!hasMountedVisualsRef.current) {
+      hasMountedVisualsRef.current = true;
+      return;
+    }
     engineRef.current?.updateVisualStates();
   }, [selectedNodeId, focusedDirId, activeCategory, bookmarkedOnly]);
 
   // Apply live 3D scene theme updates without rebuilding geometry or WebGL context
+  const appliedThemeIdRef = useRef(theme.id);
   useEffect(() => {
+    if (appliedThemeIdRef.current === theme.id) return;
+    appliedThemeIdRef.current = theme.id;
     engineRef.current?.applyTheme(theme);
   }, [theme]);
 
