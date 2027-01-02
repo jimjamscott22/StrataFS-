@@ -2,16 +2,27 @@ import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
-import { CATEGORY_META, describePlinth, formatBytes } from "../lib/fsParser";
+import {
+  createFileArchetypeGeometries,
+  createFileCapBadgeTexture,
+} from "../lib/fileGeometries";
+import {
+  CATEGORY_SHAPE_SPECS,
+  getFileVisualIdentity,
+  type FileVisualIdentity,
+} from "../lib/fileVisuals";
+import { describePlinth, formatBytes } from "../lib/fsParser";
 import type { AppTheme, ViewportThemePalette } from "../lib/themes";
 import type {
   CameraPreset,
   FileCategory,
+  FileNode,
   FSNode,
   LayoutDirectory,
   LayoutFile,
   SceneLayout,
 } from "../types/fs";
+import { FileExtensionBadge } from "./FileIdentityBadge";
 
 interface FileSystemViewportProps {
   layout: SceneLayout | null;
@@ -32,6 +43,7 @@ interface FileSystemViewportProps {
 interface HoverTooltip {
   name: string;
   subtitle: string;
+  file?: FileNode;
   x: number;
   y: number;
 }
@@ -40,6 +52,7 @@ interface HoverTooltip {
 const _tmpMat4 = new THREE.Matrix4();
 const _tmpPos = new THREE.Vector3();
 const _tmpQuat = new THREE.Quaternion();
+const _tmpEuler = new THREE.Euler();
 const _tmpScale = new THREE.Vector3();
 const _tmpColor = new THREE.Color();
 const _mouse = new THREE.Vector2();
@@ -224,40 +237,39 @@ function createFlagBladeGeometry(): THREE.BufferGeometry {
   return geom;
 }
 
-function createBeveledUnitMonolithGeometry(): THREE.BufferGeometry {
-  const s = 0.48;
-  const r = 0.05;
-  const shape = new THREE.Shape();
-  shape.moveTo(-s + r, -s);
-  shape.lineTo(s - r, -s);
-  shape.quadraticCurveTo(s, -s, s, -s + r);
-  shape.lineTo(s, s - r);
-  shape.quadraticCurveTo(s, s, s - r, s);
-  shape.lineTo(-s + r, s);
-  shape.quadraticCurveTo(-s, s, -s, s - r);
-  shape.lineTo(-s, -s + r);
-  shape.quadraticCurveTo(-s, -s, -s + r, -s);
-
-  const geom = new THREE.ExtrudeGeometry(shape, {
-    depth: 1,
-    bevelEnabled: true,
-    bevelThickness: 0.025,
-    bevelSize: 0.02,
-    bevelSegments: 2,
-    steps: 1,
-  });
-
-  // Rotate so extrusion axis (+Z) becomes vertical (+Y), resting cleanly at y = 0..1
-  geom.rotateX(-Math.PI / 2);
-  geom.computeBoundingBox();
-  if (geom.boundingBox) {
-    const minY = geom.boundingBox.min.y;
-    const height = geom.boundingBox.max.y - minY || 1;
-    geom.translate(0, -minY, 0);
-    geom.scale(1, 1 / height, 1);
+function composeFileBadgeMatrix(
+  lf: LayoutFile,
+  identity: FileVisualIdentity,
+  outMat: THREE.Matrix4
+): void {
+  const minSpan = Math.min(lf.width, lf.depth);
+  if (identity.archetype === "folio") {
+    // Sit flush on the slanted lectern roof (drops from 1.0 at back to 0.80 at front)
+    const tilt = Math.atan2(0.2 * lf.height, 0.9 * lf.depth);
+    const lift = 0.016;
+    _tmpPos.set(
+      lf.x,
+      lf.y + lf.height * 0.9 + Math.cos(tilt) * lift,
+      lf.z + Math.sin(tilt) * lift
+    );
+    _tmpEuler.set(-Math.PI / 2 + tilt, 0, 0);
+    _tmpQuat.setFromEuler(_tmpEuler);
+    const badgeScale = minSpan * 0.68;
+    _tmpScale.set(badgeScale, badgeScale, 1);
+  } else {
+    const scaleFactor =
+      identity.archetype === "tower"
+        ? 0.68
+        : identity.archetype === "strata"
+          ? 0.62
+          : 0.64;
+    _tmpPos.set(lf.x, lf.y + lf.height + 0.014, lf.z);
+    _tmpEuler.set(-Math.PI / 2, 0, 0);
+    _tmpQuat.setFromEuler(_tmpEuler);
+    const badgeScale = minSpan * scaleFactor;
+    _tmpScale.set(badgeScale, badgeScale, 1);
   }
-  geom.computeVertexNormals();
-  return geom;
+  outMat.compose(_tmpPos, _tmpQuat, _tmpScale);
 }
 
 function disposeObjectTree(root: THREE.Object3D): void {
@@ -480,8 +492,9 @@ export function FileSystemViewport({
     scene.add(hoverHighlight);
 
     // Shared geometries & materials for efficiency
-    const sharedMonolithGeom = createBeveledUnitMonolithGeometry();
-    const sharedCapGeom = new THREE.BoxGeometry(0.84, 0.045, 0.84);
+    const archetypeGeoms = createFileArchetypeGeometries();
+    const sharedBaseCollarGeom = new THREE.BoxGeometry(1.0, 0.055, 1.0);
+    const sharedBadgeGeom = new THREE.PlaneGeometry(1, 1);
     const sharedFlagBladeGeom = createFlagBladeGeometry();
     const sharedMastGeom = new THREE.CylinderGeometry(0.024, 0.028, 1, 12);
     const sharedCollarGeom = new THREE.CylinderGeometry(0.085, 0.11, 0.07, 16);
@@ -540,11 +553,6 @@ export function FileSystemViewport({
       color: initialPalette.bridgePier,
       roughness: 0.52,
       metalness: 0.35,
-    });
-    const capMat = new THREE.MeshStandardMaterial({
-      color: initialPalette.cap,
-      roughness: 0.24,
-      metalness: 0.78,
     });
     const beaconMastMat = new THREE.MeshStandardMaterial({
       color: initialPalette.beaconMast,
@@ -756,9 +764,24 @@ export function FileSystemViewport({
     // Picking & scene index references
     let worldPickables: THREE.Object3D[] = [];
     let beaconPickables: THREE.Object3D[] = [];
-    let fileInstancedMesh: THREE.InstancedMesh | null = null;
-    let capInstancedMesh: THREE.InstancedMesh | null = null;
+    let fileBatches: Array<{
+      category: FileCategory;
+      mesh: THREE.InstancedMesh;
+      files: LayoutFile[];
+      identities: FileVisualIdentity[];
+    }> = [];
+    let fileBaseCollarMesh: THREE.InstancedMesh | null = null;
     let renderedFiles: LayoutFile[] = [];
+    let renderedIdentities: FileVisualIdentity[] = [];
+    let badgeBatches: Array<{
+      tag: string;
+      headerHex: string;
+      accentHex: string;
+      mesh: THREE.InstancedMesh;
+      material: THREE.MeshStandardMaterial;
+      files: LayoutFile[];
+      identities: FileVisualIdentity[];
+    }> = [];
     const dirGroups = new Map<string, THREE.Group>();
     const bridgeEntries: Array<{
       group: THREE.Group;
@@ -946,53 +969,108 @@ export function FileSystemViewport({
         if (entry.pier) entry.pier.visible = showBridge;
       }
 
-      // Update file monolith visibility (scale) + colors for category/bookmark filter + selection
-      if (fileInstancedMesh && capInstancedMesh && renderedFiles.length > 0) {
-        const palette = themeRef.current.viewport;
-        _tmpQuat.identity();
-        for (let i = 0; i < renderedFiles.length; i++) {
-          const lf = renderedFiles[i];
+      // Update per-archetype file monoliths, accent base collars, and top-cap extension badges
+      const palette = themeRef.current.viewport;
+      _tmpQuat.identity();
+
+      for (const batch of fileBatches) {
+        for (let i = 0; i < batch.files.length; i++) {
+          const lf = batch.files[i];
+          const identity = batch.identities[i];
           const isBookmarked = bookmarks.has(lf.node.id);
           const showFile = !onlyBookmarked || isBookmarked;
 
           if (showFile) {
-            _tmpPos.set(lf.x, lf.y, lf.z);
-            _tmpScale.set(lf.width, lf.height, lf.depth);
+            _tmpPos.set(lf.x, lf.y + 0.032, lf.z);
+            _tmpScale.set(lf.width, Math.max(0.24, lf.height - 0.032), lf.depth);
             _tmpMat4.compose(_tmpPos, _tmpQuat, _tmpScale);
-            fileInstancedMesh.setMatrixAt(i, _tmpMat4);
-
-            _tmpPos.set(lf.x, lf.y + lf.height + 0.022, lf.z);
-            _tmpScale.set(lf.width, 1, lf.depth);
-            _tmpMat4.compose(_tmpPos, _tmpQuat, _tmpScale);
-            capInstancedMesh.setMatrixAt(i, _tmpMat4);
+            batch.mesh.setMatrixAt(i, _tmpMat4);
           } else {
-            // Hide non-bookmarked file monoliths cleanly in bookmarked-only mode
             _tmpPos.set(0, -100, 0);
             _tmpScale.set(0, 0, 0);
             _tmpMat4.compose(_tmpPos, _tmpQuat, _tmpScale);
-            fileInstancedMesh.setMatrixAt(i, _tmpMat4);
-            capInstancedMesh.setMatrixAt(i, _tmpMat4);
+            batch.mesh.setMatrixAt(i, _tmpMat4);
           }
 
-          const meta = CATEGORY_META[lf.node.category];
           const isMatch = activeCat === "all" || lf.node.category === activeCat;
           const isSelected = lf.node.id === selId;
 
           if (isSelected) {
             _tmpColor.set(palette.selectedFile);
           } else if (isMatch) {
-            _tmpColor.set(meta.hex);
+            _tmpColor.set(identity.variedHex);
           } else {
-            // Subdue non-matching files into theme-matched neutral stone
             _tmpColor.set(palette.subduedFile);
           }
-          fileInstancedMesh.setColorAt(i, _tmpColor);
+          batch.mesh.setColorAt(i, _tmpColor);
         }
-        fileInstancedMesh.instanceMatrix.needsUpdate = true;
-        capInstancedMesh.instanceMatrix.needsUpdate = true;
-        if (fileInstancedMesh.instanceColor) {
-          fileInstancedMesh.instanceColor.needsUpdate = true;
+        batch.mesh.instanceMatrix.needsUpdate = true;
+        if (batch.mesh.instanceColor) {
+          batch.mesh.instanceColor.needsUpdate = true;
         }
+      }
+
+      if (fileBaseCollarMesh && renderedFiles.length > 0) {
+        _tmpQuat.identity();
+        for (let i = 0; i < renderedFiles.length; i++) {
+          const lf = renderedFiles[i];
+          const identity = renderedIdentities[i];
+          const isBookmarked = bookmarks.has(lf.node.id);
+          const showFile = !onlyBookmarked || isBookmarked;
+
+          if (showFile) {
+            _tmpPos.set(lf.x, lf.y + 0.028, lf.z);
+            _tmpScale.set(lf.width * 1.02, 1, lf.depth * 1.02);
+            _tmpMat4.compose(_tmpPos, _tmpQuat, _tmpScale);
+            fileBaseCollarMesh.setMatrixAt(i, _tmpMat4);
+          } else {
+            _tmpPos.set(0, -100, 0);
+            _tmpScale.set(0, 0, 0);
+            _tmpMat4.compose(_tmpPos, _tmpQuat, _tmpScale);
+            fileBaseCollarMesh.setMatrixAt(i, _tmpMat4);
+          }
+
+          const isMatch = activeCat === "all" || lf.node.category === activeCat;
+          const isSelected = lf.node.id === selId;
+
+          if (isSelected) {
+            _tmpColor.set(palette.selectedFile);
+          } else if (isBookmarked) {
+            _tmpColor.set(palette.beaconFlag);
+          } else if (isMatch) {
+            _tmpColor.set(identity.accentHex);
+          } else {
+            _tmpColor.set(palette.subduedFile);
+          }
+          fileBaseCollarMesh.setColorAt(i, _tmpColor);
+        }
+        fileBaseCollarMesh.instanceMatrix.needsUpdate = true;
+        if (fileBaseCollarMesh.instanceColor) {
+          fileBaseCollarMesh.instanceColor.needsUpdate = true;
+        }
+      }
+
+      for (const bBatch of badgeBatches) {
+        for (let i = 0; i < bBatch.files.length; i++) {
+          const lf = bBatch.files[i];
+          const identity = bBatch.identities[i];
+          const isBookmarked = bookmarks.has(lf.node.id);
+          const isMatch = activeCat === "all" || lf.node.category === activeCat;
+          const isSelected = lf.node.id === selId;
+          const showBadge = (!onlyBookmarked || isBookmarked) && (isMatch || isSelected);
+
+          if (showBadge) {
+            composeFileBadgeMatrix(lf, identity, _tmpMat4);
+            bBatch.mesh.setMatrixAt(i, _tmpMat4);
+          } else {
+            _tmpPos.set(0, -100, 0);
+            _tmpQuat.identity();
+            _tmpScale.set(0, 0, 0);
+            _tmpMat4.compose(_tmpPos, _tmpQuat, _tmpScale);
+            bBatch.mesh.setMatrixAt(i, _tmpMat4);
+          }
+        }
+        bBatch.mesh.instanceMatrix.needsUpdate = true;
       }
 
       // Position selection wireframe bracket (hide if selected node is filtered out)
@@ -1024,9 +1102,11 @@ export function FileSystemViewport({
       bookmarkGroup.clear();
       worldPickables = [];
       beaconPickables = [];
-      fileInstancedMesh = null;
-      capInstancedMesh = null;
+      fileBatches = [];
+      fileBaseCollarMesh = null;
       renderedFiles = [];
+      renderedIdentities = [];
+      badgeBatches = [];
       dirGroups.clear();
       bridgeEntries.length = 0;
       dirTrimMeshes.clear();
@@ -1140,7 +1220,12 @@ export function FileSystemViewport({
         // Drive nameplates carry the sizes and are read from afar: no glare, no fog
         const signMat = dir.node.drive
           ? new THREE.MeshBasicMaterial({ map: signTex, fog: false, toneMapped: false })
-          : new THREE.MeshStandardMaterial({ map: signTex, roughness: 0.35, metalness: 0.05 });
+          : new THREE.MeshStandardMaterial({
+              map: signTex,
+              roughness: 0.9,
+              metalness: 0.0,
+              envMapIntensity: 0.12,
+            });
         const signGeom = new THREE.BoxGeometry(signW, signH, 0.06);
         const signMesh = new THREE.Mesh(signGeom, signMat);
         signMesh.position.set(0, dir.y + dir.plinthHeight * 0.45, dir.depth / 2 + 0.22);
@@ -1213,61 +1298,181 @@ export function FileSystemViewport({
         });
       }
 
-      // 3. Build Instanced File Monoliths (Beveled Shaft + Metallic Crown Cap)
+      // 3. Build Varied Architectural File Monoliths (5 Category Silhouettes + Accent Collars + Top-Cap Extension Badges)
       renderedFiles = nextLayout.files;
+      renderedIdentities = renderedFiles.map((lf) => getFileVisualIdentity(lf.node));
       const count = renderedFiles.length;
       if (count > 0) {
-        const shaftMat = new THREE.MeshStandardMaterial({
-          color: "#FFFFFF",
-          roughness: 0.42,
-          metalness: 0.14,
-        });
+        const palette = themeRef.current.viewport;
 
-        const shafts = new THREE.InstancedMesh(sharedMonolithGeom, shaftMat, count);
-        shafts.userData = { sharedGeometry: true, pickType: "file-instanced" };
-        shafts.castShadow = !isSoftwareGl;
-        shafts.receiveShadow = true;
-        shafts.frustumCulled = false;
-
-        const caps = new THREE.InstancedMesh(sharedCapGeom, capMat, count);
-        caps.userData = { sharedGeometry: true, sharedMaterial: true };
-        caps.castShadow = false;
-        caps.receiveShadow = true;
-        caps.frustumCulled = false;
-
-        _tmpQuat.identity();
+        // Group files by category archetype so each category gets its distinct 3D form & PBR finish
+        const byCategory = new Map<
+          FileCategory,
+          { files: LayoutFile[]; identities: FileVisualIdentity[] }
+        >();
+        // Group files by extension badge signature so each unique extension shares 1 crisp texture
+        const byBadge = new Map<
+          string,
+          {
+            tag: string;
+            headerHex: string;
+            accentHex: string;
+            files: LayoutFile[];
+            identities: FileVisualIdentity[];
+          }
+        >();
 
         for (let i = 0; i < count; i++) {
           const lf = renderedFiles[i];
-          // Shaft matrix
-          _tmpPos.set(lf.x, lf.y, lf.z);
-          _tmpScale.set(lf.width, lf.height, lf.depth);
-          _tmpMat4.compose(_tmpPos, _tmpQuat, _tmpScale);
-          shafts.setMatrixAt(i, _tmpMat4);
+          const identity = renderedIdentities[i];
 
-          const meta = CATEGORY_META[lf.node.category];
-          _tmpColor.set(meta.hex);
-          shafts.setColorAt(i, _tmpColor);
+          let catGroup = byCategory.get(lf.node.category);
+          if (!catGroup) {
+            catGroup = { files: [], identities: [] };
+            byCategory.set(lf.node.category, catGroup);
+          }
+          catGroup.files.push(lf);
+          catGroup.identities.push(identity);
 
-          // Metallic top crown cap matrix
-          _tmpPos.set(lf.x, lf.y + lf.height + 0.022, lf.z);
-          _tmpScale.set(lf.width, 1, lf.depth);
-          _tmpMat4.compose(_tmpPos, _tmpQuat, _tmpScale);
-          caps.setMatrixAt(i, _tmpMat4);
+          const badgeKey = `${identity.badgeTag}::${identity.baseHex}`;
+          let bGroup = byBadge.get(badgeKey);
+          if (!bGroup) {
+            bGroup = {
+              tag: identity.badgeTag,
+              headerHex: identity.baseHex,
+              accentHex: identity.accentHex,
+              files: [],
+              identities: [],
+            };
+            byBadge.set(badgeKey, bGroup);
+          }
+          bGroup.files.push(lf);
+          bGroup.identities.push(identity);
         }
 
-        shafts.instanceMatrix.needsUpdate = true;
-        if (shafts.instanceColor) shafts.instanceColor.needsUpdate = true;
-        shafts.computeBoundingSphere();
+        _tmpQuat.identity();
 
-        caps.instanceMatrix.needsUpdate = true;
-        caps.computeBoundingSphere();
+        // Part A: Per-category architectural form batches
+        for (const [category, group] of byCategory.entries()) {
+          const shapeSpec = CATEGORY_SHAPE_SPECS[category];
+          const geom = archetypeGeoms[shapeSpec.archetype];
+          const shaftMat = new THREE.MeshStandardMaterial({
+            color: "#FFFFFF",
+            roughness: shapeSpec.roughness,
+            metalness: shapeSpec.metalness,
+          });
 
-        fileInstancedMesh = shafts;
-        capInstancedMesh = caps;
-        worldGroup.add(shafts);
-        worldGroup.add(caps);
-        worldPickables.push(shafts);
+          const mesh = new THREE.InstancedMesh(geom, shaftMat, group.files.length);
+          mesh.userData = {
+            sharedGeometry: true,
+            pickType: "file-instanced",
+            files: group.files,
+          };
+          mesh.castShadow = !isSoftwareGl;
+          mesh.receiveShadow = true;
+          mesh.frustumCulled = false;
+
+          for (let i = 0; i < group.files.length; i++) {
+            const lf = group.files[i];
+            const identity = group.identities[i];
+            _tmpPos.set(lf.x, lf.y + 0.032, lf.z);
+            _tmpScale.set(lf.width, Math.max(0.24, lf.height - 0.032), lf.depth);
+            _tmpMat4.compose(_tmpPos, _tmpQuat, _tmpScale);
+            mesh.setMatrixAt(i, _tmpMat4);
+
+            _tmpColor.set(identity.variedHex);
+            mesh.setColorAt(i, _tmpColor);
+          }
+
+          mesh.instanceMatrix.needsUpdate = true;
+          if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+          mesh.computeBoundingSphere();
+
+          fileBatches.push({
+            category,
+            mesh,
+            files: group.files,
+            identities: group.identities,
+          });
+          worldGroup.add(mesh);
+          worldPickables.push(mesh);
+        }
+
+        // Part B: Grounded contrasting base accent collars under each file
+        const collarMat = new THREE.MeshStandardMaterial({
+          color: "#FFFFFF",
+          roughness: 0.28,
+          metalness: 0.52,
+        });
+        const collars = new THREE.InstancedMesh(sharedBaseCollarGeom, collarMat, count);
+        collars.userData = { sharedGeometry: true };
+        collars.castShadow = false;
+        collars.receiveShadow = true;
+        collars.frustumCulled = false;
+
+        for (let i = 0; i < count; i++) {
+          const lf = renderedFiles[i];
+          const identity = renderedIdentities[i];
+          _tmpPos.set(lf.x, lf.y + 0.028, lf.z);
+          _tmpScale.set(lf.width * 1.02, 1, lf.depth * 1.02);
+          _tmpMat4.compose(_tmpPos, _tmpQuat, _tmpScale);
+          collars.setMatrixAt(i, _tmpMat4);
+
+          _tmpColor.set(identity.accentHex);
+          collars.setColorAt(i, _tmpColor);
+        }
+        collars.instanceMatrix.needsUpdate = true;
+        if (collars.instanceColor) collars.instanceColor.needsUpdate = true;
+        collars.computeBoundingSphere();
+        fileBaseCollarMesh = collars;
+        worldGroup.add(collars);
+
+        // Part C: Crisp instanced top-cap extension badge tiles (1 texture per unique extension)
+        for (const group of byBadge.values()) {
+          const badgeTex = createFileCapBadgeTexture(
+            group.tag,
+            group.headerHex,
+            group.accentHex,
+            palette,
+            maxAnisotropy
+          );
+          const badgeMat = new THREE.MeshStandardMaterial({
+            map: badgeTex,
+            roughness: 0.92,
+            metalness: 0.0,
+            envMapIntensity: 0.12,
+            polygonOffset: true,
+            polygonOffsetFactor: -1,
+            polygonOffsetUnits: -1,
+          });
+          const badgeMesh = new THREE.InstancedMesh(
+            sharedBadgeGeom,
+            badgeMat,
+            group.files.length
+          );
+          badgeMesh.userData = { sharedGeometry: true };
+          badgeMesh.castShadow = false;
+          badgeMesh.receiveShadow = true;
+          badgeMesh.frustumCulled = false;
+
+          for (let i = 0; i < group.files.length; i++) {
+            composeFileBadgeMatrix(group.files[i], group.identities[i], _tmpMat4);
+            badgeMesh.setMatrixAt(i, _tmpMat4);
+          }
+          badgeMesh.instanceMatrix.needsUpdate = true;
+          badgeMesh.computeBoundingSphere();
+
+          badgeBatches.push({
+            tag: group.tag,
+            headerHex: group.headerHex,
+            accentHex: group.accentHex,
+            mesh: badgeMesh,
+            material: badgeMat,
+            files: group.files,
+            identities: group.identities,
+          });
+          worldGroup.add(badgeMesh);
+        }
       }
 
       rebuildBookmarks();
@@ -1357,7 +1562,6 @@ export function FileSystemViewport({
       bridgeBeamMat.color.set(palette.bridgeBeam);
       bridgeRailMat.color.set(palette.bridgeRail);
       bridgePierMat.color.set(palette.bridgePier);
-      capMat.color.set(palette.cap);
       beaconMastMat.color.set(palette.beaconMast);
       beaconCollarMat.color.set(palette.beaconCollar);
       beaconFlagMat.color.set(palette.beaconFlag);
@@ -1378,6 +1582,19 @@ export function FileSystemViewport({
           Boolean(signEntry.dir.node.drive)
         );
         mat.needsUpdate = true;
+      }
+
+      // Refresh cached top-cap extension badge textures for the new theme palette
+      for (const bBatch of badgeBatches) {
+        if (bBatch.material.map) bBatch.material.map.dispose();
+        bBatch.material.map = createFileCapBadgeTexture(
+          bBatch.tag,
+          bBatch.headerHex,
+          bBatch.accentHex,
+          palette,
+          maxAnisotropy
+        );
+        bBatch.material.needsUpdate = true;
       }
 
       updateVisualStates();
@@ -1433,7 +1650,8 @@ export function FileSystemViewport({
         if (!isObjectTreeVisible(hit.object)) continue;
         const data = hit.object.userData;
         if (data.pickType === "file-instanced" && typeof hit.instanceId === "number") {
-          const lf = renderedFiles[hit.instanceId];
+          const batchFiles = (data.files as LayoutFile[] | undefined) ?? renderedFiles;
+          const lf = batchFiles[hit.instanceId];
           if (!lf) continue;
           if (onlyBookmarked && !bookmarks.has(lf.node.id)) continue;
           return { kind: "file", nodeId: lf.node.id };
@@ -1484,10 +1702,12 @@ export function FileSystemViewport({
           hoverHighlight.position.set(lf.x, lf.y + lf.height / 2, lf.z);
           hoverHighlight.scale.set(lf.width + 0.08, lf.height + 0.08, lf.depth + 0.08);
           hoverHighlight.visible = true;
+          const identity = getFileVisualIdentity(lf.node);
           const bookmarkPrefix = bookmarkedRef.current.has(lf.node.id) ? "Bookmarked · " : "";
           setTooltip({
             name: lf.node.name,
-            subtitle: `${bookmarkPrefix}${CATEGORY_META[lf.node.category].label} · ${formatBytes(lf.node.size)}`,
+            subtitle: `${bookmarkPrefix}${identity.typeLabel} · ${formatBytes(lf.node.size)}`,
+            file: lf.node,
             x: e.clientX,
             y: e.clientY,
           });
@@ -1660,8 +1880,9 @@ export function FileSystemViewport({
       highlightGeom.dispose();
       (selectHighlight.material as THREE.Material).dispose();
       (hoverHighlight.material as THREE.Material).dispose();
-      sharedMonolithGeom.dispose();
-      sharedCapGeom.dispose();
+      Object.values(archetypeGeoms).forEach((g) => g.dispose());
+      sharedBaseCollarGeom.dispose();
+      sharedBadgeGeom.dispose();
       sharedFlagBladeGeom.dispose();
       sharedMastGeom.dispose();
       sharedCollarGeom.dispose();
@@ -1675,7 +1896,6 @@ export function FileSystemViewport({
       bridgeBeamMat.dispose();
       bridgeRailMat.dispose();
       bridgePierMat.dispose();
-      capMat.dispose();
       beaconMastMat.dispose();
       beaconCollarMat.dispose();
       beaconFlagMat.dispose();
@@ -1799,10 +2019,13 @@ export function FileSystemViewport({
             top: Math.max(tooltip.y - 52, 68),
           }}
         >
-          <div className="truncate text-xs font-semibold text-[var(--ui-text)]">
-            {tooltip.name}
+          <div className="flex items-center gap-2">
+            {tooltip.file && <FileExtensionBadge file={tooltip.file} compact />}
+            <div className="min-w-0 truncate text-xs font-semibold text-[var(--ui-text)]">
+              {tooltip.name}
+            </div>
           </div>
-          <div className="truncate font-mono text-[11px] text-[var(--ui-text-muted)] tabular-nums">
+          <div className="mt-0.5 truncate font-mono text-[11px] text-[var(--ui-text-muted)] tabular-nums">
             {tooltip.subtitle}
           </div>
         </div>

@@ -283,6 +283,108 @@
   --ui-scrollbar-thumb-hover: #3463A3;
 }
 
+/* Light Theme 3: Sage Atelier (botanical) */
+:root[data-theme="botanical"] {
+  --ui-canvas: #EFF4F0;
+  --ui-canvas-overlay: rgba(239, 244, 240, 0.9);
+  --ui-surface: #FAFDFB;
+  --ui-surface-subtle: #F2F7F4;
+  --ui-surface-muted: #E6EFE9;
+  --ui-surface-hover: #DFEAE3;
+  --ui-border: #C6D8CC;
+  --ui-border-subtle: #D5E3D9;
+  --ui-border-divider: #E3EDE6;
+  --ui-border-strong: #B1C8B9;
+
+  --ui-text: #10231B;
+  --ui-text-body: #1C342A;
+  --ui-text-secondary: #355145;
+  --ui-text-muted: #4A6358;
+  --ui-text-subtle: #5A7468;
+  --ui-text-faint: #819B8E;
+
+  --ui-accent: #1F6E52;
+  --ui-accent-hover: #175740;
+  --ui-accent-fg: #FFFFFF;
+  --ui-accent-soft-bg: #E4F4EC;
+  --ui-accent-soft-text: #14533D;
+  --ui-accent-selected-bg: #EFF8F3;
+
+  --ui-contrast-btn-bg: #10231B;
+  --ui-contrast-btn-hover: #1E3B2F;
+  --ui-contrast-btn-fg: #FAFDFB;
+
+  --ui-bookmark-bg: #FEF7E6;
+  --ui-bookmark-hover: #FDECC4;
+  --ui-bookmark-border: #D98218;
+  --ui-bookmark-text: #9A5508;
+  --ui-bookmark-banner-border: #EAB354;
+  --ui-bookmark-banner-text: #7C4408;
+  --ui-bookmark-icon-fill: #E59020;
+  --ui-bookmark-icon-stroke: #B86B10;
+
+  --ui-error-bg: #FDF2F2;
+  --ui-error-border: #F5C2C2;
+  --ui-error-text: #991B1B;
+
+  --ui-backdrop: rgba(16, 35, 27, 0.44);
+  --ui-selection-bg: rgba(31, 110, 82, 0.16);
+  --ui-selection-text: #14533D;
+  --ui-scrollbar-thumb: #B6CCBE;
+  --ui-scrollbar-thumb-hover: #8FAE9B;
+}
+
+/* Dark Theme 3: Warm Graphite (graphite) */
+:root[data-theme="graphite"] {
+  --ui-canvas: #121110;
+  --ui-canvas-overlay: rgba(18, 17, 16, 0.88);
+  --ui-surface: #1B1917;
+  --ui-surface-subtle: #23201D;
+  --ui-surface-muted: #2B2723;
+  --ui-surface-hover: #332E29;
+  --ui-border: #3D3730;
+  --ui-border-subtle: #312C26;
+  --ui-border-divider: #292520;
+  --ui-border-strong: #4F473E;
+
+  --ui-text: #F4EFE8;
+  --ui-text-body: #E5DED4;
+  --ui-text-secondary: #CEC5B8;
+  --ui-text-muted: #A69E93;
+  --ui-text-subtle: #9A9185;
+  --ui-text-faint: #70685E;
+
+  --ui-accent: #E0A03B;
+  --ui-accent-hover: #ECAE4B;
+  --ui-accent-fg: #15120E;
+  --ui-accent-soft-bg: rgba(224, 160, 59, 0.16);
+  --ui-accent-soft-text: #F6CB7A;
+  --ui-accent-selected-bg: rgba(224, 160, 59, 0.11);
+
+  --ui-contrast-btn-bg: #F4EFE8;
+  --ui-contrast-btn-hover: #E5DED4;
+  --ui-contrast-btn-fg: #121110;
+
+  --ui-bookmark-bg: rgba(245, 158, 11, 0.15);
+  --ui-bookmark-hover: rgba(245, 158, 11, 0.24);
+  --ui-bookmark-border: #F59E0B;
+  --ui-bookmark-text: #FDE68A;
+  --ui-bookmark-banner-border: rgba(245, 158, 11, 0.48);
+  --ui-bookmark-banner-text: #FEF3C7;
+  --ui-bookmark-icon-fill: #FBBF24;
+  --ui-bookmark-icon-stroke: #F59E0B;
+
+  --ui-error-bg: rgba(239, 68, 68, 0.15);
+  --ui-error-border: rgba(248, 113, 113, 0.38);
+  --ui-error-text: #FCA5A5;
+
+  --ui-backdrop: rgba(8, 7, 6, 0.72);
+  --ui-selection-bg: rgba(224, 160, 59, 0.28);
+  --ui-selection-text: #FEF3C7;
+  --ui-scrollbar-thumb: #4A433B;
+  --ui-scrollbar-thumb-hover: #63594E;
+}
+
 @layer base {
   html,
   body,

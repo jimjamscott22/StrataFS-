@@ -7,6 +7,7 @@ import type {
   ParsedFileTree,
   SceneLayout,
 } from "../types/fs";
+import { getFileVisualIdentity } from "./fileVisuals";
 import { directFileCount } from "./fsParser";
 
 const MAX_FILES_PER_PLINTH = 96;
@@ -213,6 +214,7 @@ export function computeSceneLayout(
       const col = i % fp.cols;
       const row = Math.floor(i / fp.cols);
       const height = computeMonolithHeight(fileNode.size, tree.maxFileSize, scaleMode);
+      const visual = getFileVisualIdentity(fileNode);
 
       const layoutFile: LayoutFile = {
         node: fileNode,
@@ -220,8 +222,8 @@ export function computeSceneLayout(
         x: startX + col * cellPitch,
         y: topY,
         z: startZ + row * cellPitch,
-        width: MONOLITH_SIZE,
-        depth: MONOLITH_SIZE,
+        width: Number((MONOLITH_SIZE * visual.widthFactor).toFixed(4)),
+        depth: Number((MONOLITH_SIZE * visual.depthFactor).toFixed(4)),
         height,
       };
 

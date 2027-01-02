@@ -1,4 +1,10 @@
-export type ThemeId = "atelier" | "parchment" | "obsidian" | "blueprint";
+export type ThemeId =
+  | "atelier"
+  | "parchment"
+  | "botanical"
+  | "obsidian"
+  | "blueprint"
+  | "graphite";
 
 export type ThemeMode = "light" | "dark";
 
@@ -33,6 +39,10 @@ export interface ViewportThemePalette {
   bridgeRail: string;
   bridgePier: string;
   cap: string;
+  fileCollar: string;
+  fileBadgeBg: string;
+  fileBadgeText: string;
+  fileBadgeBorder: string;
   beaconMast: string;
   beaconCollar: string;
   beaconFlag: string;
@@ -108,6 +118,10 @@ export const APP_THEMES: Record<ThemeId, AppTheme> = {
       bridgeRail: "#3B82F6",
       bridgePier: "#94A3B8",
       cap: "#E2E8F0",
+      fileCollar: "#94A3B8",
+      fileBadgeBg: "#151E2E",
+      fileBadgeText: "#F8FAFC",
+      fileBadgeBorder: "#334155",
       beaconMast: "#B45309",
       beaconCollar: "#334155",
       beaconFlag: "#F59E0B",
@@ -170,6 +184,10 @@ export const APP_THEMES: Record<ThemeId, AppTheme> = {
       bridgeRail: "#C2522B",
       bridgePier: "#9A8D79",
       cap: "#E6DEC9",
+      fileCollar: "#9E907B",
+      fileBadgeBg: "#241E18",
+      fileBadgeText: "#FDFBF7",
+      fileBadgeBorder: "#4A4035",
       beaconMast: "#A45E0B",
       beaconCollar: "#3E352B",
       beaconFlag: "#E59020",
@@ -190,6 +208,72 @@ export const APP_THEMES: Record<ThemeId, AppTheme> = {
       nameplateTitleActive: "#FFFBF5",
       nameplateMeta: "#685E52",
       nameplateMetaActive: "#FDE3D2",
+    },
+  },
+
+  botanical: {
+    id: "botanical",
+    name: "Sage Atelier",
+    shortName: "Sage",
+    mode: "light",
+    description: "Mineral celadon stone studio with deep botanical emerald",
+    themeColorMeta: "#EFF4F0",
+    swatches: ["#EFF4F0", "#FAFDFB", "#1F6E52"],
+    viewport: {
+      background: "#EFF4F0",
+      fog: "#EFF4F0",
+      fogDensity: 0.007,
+      exposure: 1.05,
+      hemiSky: "#F0FDF7",
+      hemiGround: "#C4D4C9",
+      hemiIntensity: 0.94,
+      keyColor: "#FFFDF6",
+      keyIntensity: 1.72,
+      rimColor: "#D1FAE5",
+      rimIntensity: 0.6,
+      floorBase: "#EFF4F0",
+      floorMinorGrid: "#E0EAE3",
+      floorMajorGrid: "#CCDCD1",
+      floorCrosshair: "#A3BEAC",
+      originRing: "#B5CBB9",
+      deckBase: "#F6FAF7",
+      deckMinorGrid: "#E3EDE6",
+      deckBorder: "#D2E0D6",
+      foundation: "#C2D3C7",
+      plinthSlab: "#FAFDFB",
+      trimDefault: "#849E8E",
+      trimActive: "#1F6E52",
+      trimActiveEmissive: "#16523D",
+      trimBookmarked: "#C97A16",
+      trimBookmarkedEmissive: "#A45E0B",
+      bridgeBeam: "#D3E0D7",
+      bridgeRail: "#247D5E",
+      bridgePier: "#849E8E",
+      cap: "#DCE8DF",
+      fileCollar: "#7D9887",
+      fileBadgeBg: "#12241C",
+      fileBadgeText: "#F4FBF7",
+      fileBadgeBorder: "#2D4F40",
+      beaconMast: "#A45E0B",
+      beaconCollar: "#243B31",
+      beaconFlag: "#E59020",
+      beaconFlagEmissive: "#B86B10",
+      selectHighlight: "#1F6E52",
+      hoverHighlight: "#4D6A5C",
+      selectedFile: "#1F6E52",
+      subduedFile: "#D4DFD7",
+      nameplateBg: "#FAFDFB",
+      nameplateBgActive: "#0D3829",
+      nameplateBorder: "#C4D6CA",
+      nameplateBorderActive: "#1F6E52",
+      nameplateBorderBookmarked: "#C97A16",
+      nameplateTick: "#1F6E52",
+      nameplateTickActive: "#6EE7B7",
+      nameplateTickBookmarked: "#E59020",
+      nameplateTitle: "#10231B",
+      nameplateTitleActive: "#F4FBF7",
+      nameplateMeta: "#4F6B5D",
+      nameplateMetaActive: "#A7F3D0",
     },
   },
 
@@ -232,6 +316,10 @@ export const APP_THEMES: Record<ThemeId, AppTheme> = {
       bridgeRail: "#60A5FA",
       bridgePier: "#334155",
       cap: "#64748B",
+      fileCollar: "#475569",
+      fileBadgeBg: "#0F172A",
+      fileBadgeText: "#F1F5F9",
+      fileBadgeBorder: "#334155",
       beaconMast: "#D97706",
       beaconCollar: "#94A3B8",
       beaconFlag: "#FBBF24",
@@ -294,6 +382,10 @@ export const APP_THEMES: Record<ThemeId, AppTheme> = {
       bridgeRail: "#22D3EE",
       bridgePier: "#274B7D",
       cap: "#4F83B8",
+      fileCollar: "#325C91",
+      fileBadgeBg: "#0A1B36",
+      fileBadgeText: "#EFF6FF",
+      fileBadgeBorder: "#25508A",
       beaconMast: "#F59E0B",
       beaconCollar: "#7DD3FC",
       beaconFlag: "#FBBF24",
@@ -316,15 +408,95 @@ export const APP_THEMES: Record<ThemeId, AppTheme> = {
       nameplateMetaActive: "#CFFAFE",
     },
   },
+
+  graphite: {
+    id: "graphite",
+    name: "Warm Graphite",
+    shortName: "Graphite",
+    mode: "dark",
+    description: "Architectural charcoal basalt studio with brushed brass accents",
+    themeColorMeta: "#121110",
+    swatches: ["#121110", "#1B1917", "#E0A03B"],
+    viewport: {
+      background: "#121110",
+      fog: "#121110",
+      fogDensity: 0.0074,
+      exposure: 1.12,
+      hemiSky: "#FDE6C4",
+      hemiGround: "#292521",
+      hemiIntensity: 0.72,
+      keyColor: "#FFF5E6",
+      keyIntensity: 1.88,
+      rimColor: "#F5C06B",
+      rimIntensity: 0.85,
+      floorBase: "#121110",
+      floorMinorGrid: "#1C1A17",
+      floorMajorGrid: "#2B2723",
+      floorCrosshair: "#4A433B",
+      originRing: "#443D35",
+      deckBase: "#1E1B18",
+      deckMinorGrid: "#2A2622",
+      deckBorder: "#3A342E",
+      foundation: "#161412",
+      plinthSlab: "#26231F",
+      trimDefault: "#5C5349",
+      trimActive: "#E0A03B",
+      trimActiveEmissive: "#B87C22",
+      trimBookmarked: "#F59E0B",
+      trimBookmarkedEmissive: "#D97706",
+      bridgeBeam: "#312D28",
+      bridgeRail: "#E0A03B",
+      bridgePier: "#474038",
+      cap: "#786E61",
+      fileCollar: "#5C5349",
+      fileBadgeBg: "#171513",
+      fileBadgeText: "#F4EFE8",
+      fileBadgeBorder: "#453E36",
+      beaconMast: "#E0A03B",
+      beaconCollar: "#B8ADA0",
+      beaconFlag: "#FBBF24",
+      beaconFlagEmissive: "#D97706",
+      selectHighlight: "#E8AE4E",
+      hoverHighlight: "#B8ADA0",
+      selectedFile: "#E0A03B",
+      subduedFile: "#332E29",
+      nameplateBg: "#1B1917",
+      nameplateBgActive: "#54350A",
+      nameplateBorder: "#3E3831",
+      nameplateBorderActive: "#E8AE4E",
+      nameplateBorderBookmarked: "#F59E0B",
+      nameplateTick: "#E0A03B",
+      nameplateTickActive: "#FDE68A",
+      nameplateTickBookmarked: "#FBBF24",
+      nameplateTitle: "#F4EFE8",
+      nameplateTitleActive: "#FFFDF9",
+      nameplateMeta: "#A69E93",
+      nameplateMetaActive: "#FEF3C7",
+    },
+  },
 };
 
-export const THEME_ORDER: ThemeId[] = ["atelier", "parchment", "obsidian", "blueprint"];
+export const THEME_ORDER: ThemeId[] = [
+  "atelier",
+  "parchment",
+  "botanical",
+  "obsidian",
+  "blueprint",
+  "graphite",
+];
 
-export const LIGHT_THEMES: ThemeId[] = ["atelier", "parchment"];
-export const DARK_THEMES: ThemeId[] = ["obsidian", "blueprint"];
+export const LIGHT_THEMES: ThemeId[] = ["atelier", "parchment", "botanical"];
+export const DARK_THEMES: ThemeId[] = ["obsidian", "blueprint", "graphite"];
 
 export function isValidThemeId(value: string | null | undefined): value is ThemeId {
-  return value === "atelier" || value === "parchment" || value === "obsidian" || value === "blueprint";
+  return (
+    value === "atelier" ||
+    value === "parchment" ||
+    value === "botanical" ||
+    value === "obsidian" ||
+    value === "blueprint" ||
+    value === "graphite"
+  );
 }
 
 export function getInitialThemeId(): ThemeId {

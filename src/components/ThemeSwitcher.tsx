@@ -120,7 +120,7 @@ export function ThemeSwitcher({ themeId, onSelectTheme }: ThemeSwitcherProps) {
         <div
           role="menu"
           aria-label="Choose app theme"
-          className="absolute right-0 top-full z-50 mt-2 w-72 divide-y divide-[var(--ui-border-divider)] overflow-hidden rounded-xl border border-[var(--ui-border)] bg-[var(--ui-surface)] shadow-xl"
+          className="absolute right-0 top-full z-50 mt-2 max-h-[75vh] w-72 divide-y divide-[var(--ui-border-divider)] overflow-y-auto rounded-xl border border-[var(--ui-border)] bg-[var(--ui-surface)] shadow-xl"
         >
           {renderGroup("Light Themes", LIGHT_THEMES)}
           {renderGroup("Dark Themes", DARK_THEMES)}
