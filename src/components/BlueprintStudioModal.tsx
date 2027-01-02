@@ -6,7 +6,6 @@ import {
   Download,
   Eye,
   EyeOff,
-  FileCode2,
   Folder,
   Layers,
   Loader2,
@@ -18,6 +17,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
+import { getFileVisualIdentity } from "../lib/fileVisuals";
 import {
   CATEGORY_META,
   directDirCount,
@@ -38,6 +38,7 @@ import type {
   SvgLayerDescriptor,
   SvgTextDescriptor,
 } from "../types/fs";
+import { FileExtensionBadge } from "./FileIdentityBadge";
 
 interface BlueprintStudioModalProps {
   node: FSNode;
@@ -452,7 +453,7 @@ export function BlueprintStudioModal({
               {node.kind === "directory" ? (
                 <Folder className="h-4 w-4 shrink-0 text-[var(--ui-accent)]" />
               ) : (
-                <FileCode2 className="h-4 w-4 shrink-0 text-[var(--ui-accent)]" />
+                <FileExtensionBadge file={node} />
               )}
               <h2 className="truncate text-base font-semibold text-[var(--ui-text)]">
                 {node.name}
@@ -464,7 +465,7 @@ export function BlueprintStudioModal({
               <span>
                 {node.kind === "directory"
                   ? `${node.totalFileCount} files · ${node.totalDirCount} folders · ${formatBytes(node.totalSize)}`
-                  : `${CATEGORY_META[node.category].label} · ${formatBytes(node.size)}`}
+                  : `${getFileVisualIdentity(node).typeLabel} · ${formatBytes(node.size)}`}
               </span>
             </div>
           </div>
@@ -569,19 +570,16 @@ export function BlueprintStudioModal({
                     ) : (
                       <>
                         <div className="flex items-center justify-between py-2.5">
-                          <dt className="text-[var(--ui-text-muted)]">Category</dt>
+                          <dt className="text-[var(--ui-text-muted)]">File Type</dt>
                           <dd className="flex items-center gap-2 text-xs font-medium text-[var(--ui-text)]">
-                            <span
-                              className="inline-block h-2.5 w-2.5 rounded-xs"
-                              style={{ backgroundColor: CATEGORY_META[node.category].hex }}
-                            />
-                            {CATEGORY_META[node.category].label}
+                            <FileExtensionBadge file={node} compact />
+                            <span>{getFileVisualIdentity(node).typeLabel}</span>
                           </dd>
                         </div>
                         <div className="flex items-center justify-between py-2.5">
-                          <dt className="text-[var(--ui-text-muted)]">Extension</dt>
-                          <dd className="font-mono text-xs text-[var(--ui-text)]">
-                            .{node.extension}
+                          <dt className="text-[var(--ui-text-muted)]">3D Form</dt>
+                          <dd className="text-xs font-medium text-[var(--ui-text)]">
+                            {getFileVisualIdentity(node).shapeName} · {CATEGORY_META[node.category].label}
                           </dd>
                         </div>
                         <div className="flex items-center justify-between py-2.5">
@@ -638,10 +636,7 @@ export function BlueprintStudioModal({
                           className="flex w-full items-center justify-between gap-4 px-4 py-2.5 text-left hover:bg-[var(--ui-surface-subtle)] transition-colors"
                         >
                           <span className="flex min-w-0 items-center gap-2.5 text-sm text-[var(--ui-text-body)]">
-                            <span
-                              className="h-2.5 w-2.5 shrink-0 rounded-xs"
-                              style={{ backgroundColor: CATEGORY_META[file.category].hex }}
-                            />
+                            <FileExtensionBadge file={file} compact />
                             <span className="truncate">{file.name}</span>
                           </span>
                           <span className="shrink-0 font-mono text-xs text-[var(--ui-text-muted)] tabular-nums">

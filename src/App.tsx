@@ -5,6 +5,7 @@ import {
   ChevronDown,
   ChevronRight,
   ChevronUp,
+  Folder,
   FolderOpen,
   Home,
   Layers,
@@ -15,6 +16,7 @@ import {
 } from "lucide-react";
 import { BlueprintStudioModal } from "./components/BlueprintStudioModal";
 import { DrivePanel, type DrivePanelTab } from "./components/DrivePanel";
+import { CategoryShapeGlyph, FileExtensionBadge } from "./components/FileIdentityBadge";
 import { FileSystemViewport } from "./components/FileSystemViewport";
 import { FsHitRow } from "./components/FsHitRow";
 import { ScanRootPicker } from "./components/ScanRootPicker";
@@ -22,6 +24,7 @@ import { ScanStatusBar } from "./components/ScanStatusBar";
 import { ThemeSwitcher } from "./components/ThemeSwitcher";
 import { useDriveQuery } from "./hooks/useDriveQuery";
 import { useNativeScan } from "./hooks/useNativeScan";
+import { getFileVisualIdentity } from "./lib/fileVisuals";
 import {
   buildFileTree,
   CATEGORY_META,
@@ -717,8 +720,8 @@ export default function App() {
             className="pointer-events-none fixed bottom-5 left-1/2 z-20 flex w-[min(980px,95vw)] flex-col items-center transition-transform duration-200"
             style={{
               transform: dockCollapsed
-                ? "translate(-50%, calc(100% - 34px))"
-                : "translate(-50%, 0)",
+                ? "translateY(calc(100% - 34px))"
+                : "translateY(0)",
             }}
           >
             {/* Collapse / Expand Handle */}
@@ -755,6 +758,11 @@ export default function App() {
                           aria-label="Bookmarked"
                         />
                       )}
+                      {selectedNode.kind === "file" ? (
+                        <FileExtensionBadge file={selectedNode} compact />
+                      ) : (
+                        <Folder className="h-3.5 w-3.5 shrink-0 text-[var(--ui-accent)]" />
+                      )}
                       <span className="max-w-[200px] truncate font-semibold text-[var(--ui-text)]">
                         {selectedNode.name}
                       </span>
@@ -764,7 +772,7 @@ export default function App() {
                           ? isFolderGroup(selectedNode)
                             ? `${selectedNode.totalFileCount.toLocaleString()} files inside`
                             : `${directFileCount(selectedNode).toLocaleString()} direct files · ${directDirCount(selectedNode).toLocaleString()} folders`
-                          : CATEGORY_META[selectedNode.category].label}
+                          : getFileVisualIdentity(selectedNode).typeLabel}
                       </span>
                       <span className="text-[var(--ui-text-faint)]" aria-hidden="true">·</span>
                       <span className="font-mono text-[var(--ui-text)] tabular-nums">
@@ -846,6 +854,11 @@ export default function App() {
                             <span className="flex min-w-0 items-center gap-1.5 truncate font-medium text-[var(--ui-text)]">
                               {bookmarkedIds.has(match.id) && (
                                 <Bookmark className="h-3 w-3 shrink-0 fill-[var(--ui-bookmark-icon-fill)] text-[var(--ui-bookmark-icon-stroke)]" />
+                              )}
+                              {match.kind === "file" ? (
+                                <FileExtensionBadge file={match} compact />
+                              ) : (
+                                <Folder className="h-3 w-3 shrink-0 text-[var(--ui-accent)]" />
                               )}
                               <span className="truncate">
                                 {match.kind === "directory" ? `${match.name}/` : match.name}
@@ -1039,9 +1052,10 @@ export default function App() {
                             : "text-[var(--ui-text-muted)] hover:text-[var(--ui-text)]"
                         }`}
                       >
-                        <span
-                          className="h-2 w-2 rounded-xs"
-                          style={{ backgroundColor: meta.hex }}
+                        <CategoryShapeGlyph
+                          category={catId}
+                          color={meta.hex}
+                          className="h-3 w-3 shrink-0"
                         />
                         {meta.label}
                       </button>
